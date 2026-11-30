@@ -111,8 +111,6 @@ class JournalLine:
         item_external_id: str | None,
         journal_details: JournalDetails,
         invoice_details: InvoiceDetails,
-        *,
-        is_organization_charge: bool = False,
     ) -> Self:
         """Create a new journal line for billing purposes.
 
@@ -120,25 +118,10 @@ class JournalLine:
             item_external_id: External item ID (SKU).
             journal_details: Journal metadata.
             invoice_details: Invoice details.
-            is_organization_charge: Whether this charge belongs to the whole organization
-                rather than a specific linked account.
 
         Returns:
             JournalLine: Journal line object.
         """
-        route_to_agreement = is_organization_charge and journal_details.split_billing_enabled
-        if route_to_agreement:
-            source = SearchSource(
-                type="Agreement",
-                criteria="id",
-                criteria_value=journal_details.agreement_id,
-            )
-        else:
-            source = SearchSource(
-                type="Subscription",
-                criteria="externalIds.vendor",
-                criteria_value=invoice_details.account_id or journal_details.mpa_id,
-            )
         return cls(
             description=Description(
                 value1=invoice_details.service_name,
@@ -163,7 +146,11 @@ class JournalLine:
                     criteria="item.externalIds.vendor",
                     criteria_value=item_external_id or "Item Not Found",
                 ),
-                source=source,
+                source=SearchSource(
+                    type="Subscription",
+                    criteria="externalIds.vendor",
+                    criteria_value=invoice_details.account_id or journal_details.mpa_id,
+                ),
             ),
             segment="COM",
             error=invoice_details.error,
