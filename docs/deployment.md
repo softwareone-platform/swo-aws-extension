@@ -101,7 +101,7 @@ Deployed workloads receive configuration through one config map and one secret, 
 | `EXT_BILLING_DISCOUNT_INCENTIVE` | `12` | `12` | Billing discount for incentive services |
 | `EXT_BILLING_DISCOUNT_SUPPORT_ENTERPRISE` | `35` | `35` | Billing discount for enterprise support |
 | `EXT_BILLING_DISCOUNT_TOLERANCE_RATE` | `1` | `1` | Billing provider discount tolerance rate |
-| `EXT_PLS_CHARGE_PERCENTAGE` | - | `3` | PLS charge percentage used in billing journal generation |
+| `EXT_PLS_CHARGE_PERCENTAGE` | `5` | `5` | Default PLS charge percentage used in billing journal generation for agreements whose `plsChargePercentage` fulfillment parameter is missing, empty or not a number between 0 and 100 |
 
 ## Observability And Azure Auth
 

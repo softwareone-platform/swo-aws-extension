@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import pytest
 
 from swo_aws_extension import parameters
@@ -176,3 +178,44 @@ def test_set_crm_migration_ticket_id(order_factory, fulfillment_parameters_facto
     result = parameters.set_crm_migration_ticket_id(order, "CS0001234")
 
     assert parameters.get_crm_migration_ticket_id(result) == "CS0001234"
+
+
+def _pls_charge_source(raw_value):
+    return {
+        "id": "AGR-1",
+        "parameters": {"fulfillment": [{"externalId": "plsChargePercentage", "value": raw_value}]},
+    }
+
+
+@pytest.mark.parametrize(
+    ("raw_value", "expected"),
+    [
+        ("5", Decimal(5)),
+        ("7.5", Decimal("7.5")),
+        (" 8 ", Decimal(8)),
+        ("0", Decimal(0)),
+        (6, Decimal(6)),
+        ("100", Decimal(100)),
+    ],
+)
+def test_get_pls_charge_percentage(raw_value, expected):
+    result = parameters.get_pls_charge_percentage(_pls_charge_source(raw_value))
+
+    assert result == expected
+
+
+@pytest.mark.parametrize(
+    "raw_value", [None, "", "  ", "abc", "-1", "100.01", "1e30", "NaN", "Infinity"]
+)
+def test_get_pls_charge_percentage_invalid_or_empty(raw_value):
+    result = parameters.get_pls_charge_percentage(_pls_charge_source(raw_value))
+
+    assert result is None
+
+
+def test_get_pls_charge_percentage_not_set():
+    source = {"parameters": {"fulfillment": []}}
+
+    result = parameters.get_pls_charge_percentage(source)
+
+    assert result is None

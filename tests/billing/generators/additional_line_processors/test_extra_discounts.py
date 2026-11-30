@@ -495,3 +495,90 @@ def test_extra_discount_skips_when_principal_amount_is_zero_or_none(
     result = processor.process(agreement, usage_result, journal_details, invoice)
 
     assert not result
+
+
+def test_pls_discount_processor_uses_agreement_charge_percentage(
+    agreement,
+    usage_result,
+    journal_details,
+    organization_invoice,
+):
+    agreement["parameters"]["ordering"].append(
+        {"externalId": "supportType", "value": SupportTypesEnum.PARTNER_LED_SUPPORT},
+    )
+    agreement["parameters"]["fulfillment"].extend([
+        {"externalId": FulfillmentParametersEnum.PLS_DISCOUNT.value, "value": "20.0"},
+        {"externalId": FulfillmentParametersEnum.PLS_CHARGE_PERCENTAGE.value, "value": "10"},
+    ])
+    usage_result.usage_by_account["ACC-1"].metrics.extend([
+        create_metric("EC2", AWSRecordTypeEnum.USAGE, "100.00"),
+        create_metric("RDS", AWSRecordTypeEnum.USAGE, "50.00"),
+        create_metric("AWS Support (Enterprise)", AWSRecordTypeEnum.SUPPORT, "0.00"),
+    ])
+    processor = PlSDiscountProcessor(Decimal("5.0"))
+
+    result = processor.process(agreement, usage_result, journal_details, organization_invoice)
+
+    # 20% of the PLS charge, which is 10% of the usage (150)
+    assert result[0].price.unit_pp == Decimal("-3.000000")
+
+
+def test_service_discount_is_split_by_linked_account_usage(agreement, organization_invoice):
+    agreement["parameters"]["fulfillment"].append(
+        {"externalId": "serviceDiscount", "value": "10.0"},
+    )
+    usage_result = build_usage_result({
+        "ACC-1": [
+            create_metric("EC2", AWSRecordTypeEnum.USAGE, "300.00"),
+            create_metric("EC2", AWSRecordTypeEnum.SOLUTION_PROVIDER_PROGRAM_DISCOUNT, "-30.00"),
+        ],
+        "ACC-2": [
+            create_metric("RDS", AWSRecordTypeEnum.USAGE, "100.00"),
+            create_metric("RDS", AWSRecordTypeEnum.SOLUTION_PROVIDER_PROGRAM_DISCOUNT, "-10.00"),
+        ],
+    })
+    journal_details = JournalDetails(
+        "AGR-1", "MPA-1", "2023-11-01", "2023-11-30", split_billing_enabled=True
+    )
+    processor = ServiceDiscountProcessor()
+
+    lines = processor.process(  # act
+        agreement, usage_result, journal_details, organization_invoice
+    )
+
+    amounts = {line.search.source.criteria_value: line.price.pp_x1 for line in lines}
+    assert amounts == {"ACC-1": Decimal("-3.0"), "ACC-2": Decimal("-1.0")}
+    assert {line.search.source.type for line in lines} == {"Subscription"}
+
+
+def test_support_discount_goes_to_master_payer_when_there_is_no_usage_to_split_by(
+    agreement, organization_invoice
+):
+    agreement["parameters"]["ordering"].append(
+        {"externalId": "supportType", "value": SupportTypesEnum.AWS_RESOLD_SUPPORT},
+    )
+    agreement["parameters"]["fulfillment"].append(
+        {"externalId": "supportDiscount", "value": "10.0"},
+    )
+    usage_result = build_usage_result({
+        "ACC-1": [
+            create_metric("AWS Support (Business)", AWSRecordTypeEnum.SUPPORT, "100.00"),
+            create_metric(
+                "AWS Support (Business)",
+                AWSRecordTypeEnum.SOLUTION_PROVIDER_PROGRAM_DISCOUNT,
+                "-10.00",
+            ),
+        ],
+    })
+    journal_details = JournalDetails(
+        "AGR-1", "MPA-1", "2023-11-01", "2023-11-30", split_billing_enabled=True
+    )
+    processor = SupportDiscountProcessor()
+
+    lines = processor.process(  # act
+        agreement, usage_result, journal_details, organization_invoice
+    )
+
+    assert len(lines) == 1
+    assert lines[0].price.pp_x1 == Decimal("-1.0")
+    assert lines[0].search.source.criteria_value == "MPA-1"

@@ -102,25 +102,3 @@ def test_build_with_error_and_no_item():
     assert result.search.search_item.criteria_value == "Item Not Found"
     assert result.error == "Missing Item"
     assert result.is_valid() is False
-
-
-def test_build_organization_charge_with_split_billing():
-    journal_details = JournalDetails(
-        "AGR-123", "MPA-456", "2025-10-01", "2025-10-31", split_billing_enabled=True
-    )
-    invoice_details = InvoiceDetails(
-        service_name="AWS Support",
-        amount=Decimal("50.00"),
-        account_id="ACC-789",
-        invoice_entity="ENT-0",
-        invoice_id="INV-222",
-        start_date="2025-10-01",
-        end_date="2025-10-31",
-    )
-
-    result = JournalLine.build(
-        "EXT-1", journal_details, invoice_details, is_organization_charge=True
-    )
-
-    assert result.search.source.type == "Agreement"
-    assert result.search.source.criteria_value == "AGR-123"

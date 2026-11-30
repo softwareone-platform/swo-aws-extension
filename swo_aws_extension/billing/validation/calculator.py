@@ -8,7 +8,7 @@ The manual sheet works per usage account (agreement / MPA):
   where only the share of the SPP discount configured in the agreement is passed to
   the customer and the rest is kept by SWO.
 * For Partner Led Support the AWS Enterprise Support charge is removed and replaced
-  by the SWO support charge (a percentage of the usage).
+  by the SWO support charge (a percentage of the usage, configurable per agreement).
 """
 
 from decimal import Decimal
@@ -43,8 +43,8 @@ def _step(kind: DiscountKind, percentage: Decimal, base: Decimal, label: str) ->
 class ExpectedBillingCalculator:
     """Apply the manual validation operations to the AWS invoices of an agreement."""
 
-    def __init__(self, pls_charge_percentage: Decimal) -> None:
-        self._pls_charge_percentage = pls_charge_percentage
+    def __init__(self, default_pls_charge_percentage: Decimal) -> None:
+        self._default_pls_charge_percentage = default_pls_charge_percentage
 
     def calculate(
         self,
@@ -161,9 +161,14 @@ class ExpectedBillingCalculator:
         if split.usage_base <= DEC_ZERO:
             # the journal generates no PLS charge, and so no PLS discount, without usage
             return
+        pls_charge_percentage = (
+            self._default_pls_charge_percentage
+            if discounts.pls_charge_percentage is None
+            else discounts.pls_charge_percentage
+        )
         pls_charge = _step(
             DiscountKind.PLS_CHARGE,
-            self._pls_charge_percentage,
+            pls_charge_percentage,
             split.usage_base,
             USAGE_BASE_LABEL,
         )

@@ -45,14 +45,17 @@ def build_usage_result(metrics_by_account):
     )
 
 
-def build_agreement(support_type="PartnerLedSupport"):
+def build_agreement(support_type="PartnerLedSupport", pls_charge_percentage=None):
+    fulfillment = []
+    if pls_charge_percentage is not None:
+        fulfillment.append({"externalId": "plsChargePercentage", "value": pls_charge_percentage})
     return {
         "id": "AGR-1",
         "parameters": {
             "ordering": [
                 {"externalId": "supportType", "value": support_type},
             ],
-            "fulfillment": [],
+            "fulfillment": fulfillment,
         },
     }
 
@@ -248,3 +251,132 @@ def test_returns_empty_when_support_type_is_resold(journal_details, organization
     )
 
     assert result == []
+
+
+@pytest.mark.parametrize(
+    ("pls_charge_percentage", "expected_charge"),
+    [
+        ("8", Decimal("8.0")),
+        ("7.5", Decimal("7.5")),
+        ("5", Decimal("5.0")),
+        ("", Decimal("5.0")),
+        ("invalid", Decimal("5.0")),
+        (None, Decimal("5.0")),
+    ],
+)
+def test_process_uses_agreement_percentage(
+    journal_details, organization_invoice, pls_charge_percentage, expected_charge
+):
+    usage_result = build_usage_result({
+        "ACC-1": [
+            create_metric("EC2", AWSRecordTypeEnum.USAGE, "100.00"),
+            create_enterprise_metric(),
+        ],
+    })
+    agreement = build_agreement(pls_charge_percentage=pls_charge_percentage)
+    manager = PlSChargeProcessor(Decimal("5.0"))
+
+    result = manager.process(agreement, usage_result, journal_details, organization_invoice)
+
+    assert len(result) == 1
+    assert result[0].price.unit_pp == expected_charge
+
+
+def test_process_zero_agreement_percentage_generates_no_charge(
+    journal_details, organization_invoice
+):
+    usage_result = build_usage_result({
+        "ACC-1": [
+            create_metric("EC2", AWSRecordTypeEnum.USAGE, "100.00"),
+            create_enterprise_metric(),
+        ],
+    })
+    manager = PlSChargeProcessor(Decimal("5.0"))
+
+    result = manager.process(
+        build_agreement(pls_charge_percentage="0"),
+        usage_result,
+        journal_details,
+        organization_invoice,
+    )
+
+    assert result == []
+
+
+@pytest.fixture
+def split_journal_details():
+    return JournalDetails(
+        agreement_id="AGR-1",
+        mpa_id="MPA-1",
+        start_date="2023-11-01",
+        end_date="2023-11-30",
+        split_billing_enabled=True,
+    )
+
+
+def test_process_keeps_single_master_payer_line_without_split_billing(
+    journal_details, organization_invoice
+):
+    usage_result = build_usage_result({
+        "ACC-1": [
+            create_metric("EC2", AWSRecordTypeEnum.USAGE, "300.00"),
+            create_enterprise_metric(),
+        ],
+        "ACC-2": [create_metric("RDS", AWSRecordTypeEnum.USAGE, "100.00")],
+    })
+    manager = PlSChargeProcessor(Decimal("10.0"))
+
+    result = manager.process(build_agreement(), usage_result, journal_details, organization_invoice)
+
+    assert len(result) == 1
+    assert result[0].price.unit_pp == Decimal("40.0")
+    assert result[0].search.source.type == "Subscription"
+    assert result[0].search.source.criteria_value == "MPA-1"
+
+
+def test_process_splits_charge_by_linked_account_usage(split_journal_details, organization_invoice):
+    usage_result = build_usage_result({
+        "ACC-1": [
+            create_metric("EC2", AWSRecordTypeEnum.USAGE, "300.00"),
+            create_enterprise_metric(),
+        ],
+        "ACC-2": [create_metric("RDS", AWSRecordTypeEnum.USAGE, "100.00")],
+        "ACC-3": [create_metric("Tool", AWSRecordTypeEnum.MARKETPLACE, "500.00")],
+    })
+    manager = PlSChargeProcessor(Decimal("10.0"))
+
+    result = manager.process(
+        build_agreement(), usage_result, split_journal_details, organization_invoice
+    )
+
+    amounts = {line.search.source.criteria_value: line.price.pp_x1 for line in result}
+    assert amounts == {"ACC-1": Decimal("30.0"), "ACC-2": Decimal("10.0")}
+    assert {line.search.source.type for line in result} == {"Subscription"}
+    assert {line.description.value1 for line in result} == {"SWO Enterprise support for AWS"}
+    assert result[0].description.value2.startswith("ACC-1/")
+
+
+def test_process_split_assigns_rounding_residual_to_top_usage_account(
+    split_journal_details, organization_invoice
+):
+    usage_result = build_usage_result({
+        "ACC-1": [
+            create_metric("EC2", AWSRecordTypeEnum.USAGE, "33.33"),
+            create_enterprise_metric(),
+        ],
+        "ACC-2": [create_metric("RDS", AWSRecordTypeEnum.USAGE, "33.34")],
+        "ACC-3": [create_metric("S3", AWSRecordTypeEnum.USAGE, "33.33")],
+    })
+    manager = PlSChargeProcessor(Decimal("10.0"))
+
+    result = manager.process(
+        build_agreement(), usage_result, split_journal_details, organization_invoice
+    )
+
+    amounts = {line.search.source.criteria_value: line.price.pp_x1 for line in result}
+    assert amounts == {
+        "ACC-1": Decimal("3.333000"),
+        "ACC-2": Decimal("3.334000"),
+        "ACC-3": Decimal("3.333000"),
+    }
+    assert sum(amounts.values()) == Decimal("10.0")

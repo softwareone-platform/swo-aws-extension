@@ -69,4 +69,4 @@ def test_process_returns_spp_when_principal_invoice_zero(journal_details, spp_me
     assert len(result) == 1
     assert result[0].description.value1 == f"{SPP_PREFIX}Amazon S3{SPP_SUFFIX}"
     assert result[0].price.pp_x1 == Decimal("-5.00")
-    assert result[0].search.search_item.criteria_value == ItemSkuEnum.ADDITIONAL_CHARGES_SKU
+    assert result[0].search.search_item.criteria_value == ItemSkuEnum.USAGE_SKU

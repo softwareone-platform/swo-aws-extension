@@ -39,8 +39,6 @@ class SavingPlansDistributionProcessor(AdditionalLineProcessor):
       - SavingsPlanNegation      (per account) — cancels CoveredUsage in AWS totals; ignored here
     """
 
-    item_sku: str = ItemSkuEnum.USAGE_SKU
-
     @override
     def process(
         self,
@@ -159,4 +157,4 @@ class SavingPlansDistributionProcessor(AdditionalLineProcessor):
             start_date=journal_details.start_date,
             end_date=journal_details.end_date,
         )
-        return JournalLine.build(self.item_sku, journal_details, invoice_details)
+        return JournalLine.build(ItemSkuEnum.USAGE_SKU, journal_details, invoice_details)
