@@ -45,6 +45,18 @@ def test_extract_discounts_defaults_when_parameters_are_missing():
     result = extract_discounts(agreement)
 
     assert result.service_discount == Decimal(0)
+    assert result.pls_charge_percentage is None
     assert not result.handshake_approved
     assert not result.is_pls
     assert not result.is_resold_support
+
+
+def test_extract_discounts_reads_pls_charge_percentage():
+    agreement = _agreement()
+    agreement["parameters"]["fulfillment"].append(
+        {"externalId": FulfillmentParametersEnum.PLS_CHARGE_PERCENTAGE.value, "value": "8"},
+    )
+
+    result = extract_discounts(agreement)
+
+    assert result.pls_charge_percentage == Decimal(8)

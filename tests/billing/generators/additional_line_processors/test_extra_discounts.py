@@ -495,3 +495,29 @@ def test_extra_discount_skips_when_principal_amount_is_zero_or_none(
     result = processor.process(agreement, usage_result, journal_details, invoice)
 
     assert not result
+
+
+def test_pls_discount_processor_uses_agreement_charge_percentage(
+    agreement,
+    usage_result,
+    journal_details,
+    organization_invoice,
+):
+    agreement["parameters"]["ordering"].append(
+        {"externalId": "supportType", "value": SupportTypesEnum.PARTNER_LED_SUPPORT},
+    )
+    agreement["parameters"]["fulfillment"].extend([
+        {"externalId": FulfillmentParametersEnum.PLS_DISCOUNT.value, "value": "20.0"},
+        {"externalId": FulfillmentParametersEnum.PLS_CHARGE_PERCENTAGE.value, "value": "10"},
+    ])
+    usage_result.usage_by_account["ACC-1"].metrics.extend([
+        create_metric("EC2", AWSRecordTypeEnum.USAGE, "100.00"),
+        create_metric("RDS", AWSRecordTypeEnum.USAGE, "50.00"),
+        create_metric("AWS Support (Enterprise)", AWSRecordTypeEnum.SUPPORT, "0.00"),
+    ])
+    processor = PlSDiscountProcessor(Decimal("5.0"))
+
+    result = processor.process(agreement, usage_result, journal_details, organization_invoice)
+
+    # 20% of the PLS charge, which is 10% of the usage (150)
+    assert result[0].price.unit_pp == Decimal("-3.000000")

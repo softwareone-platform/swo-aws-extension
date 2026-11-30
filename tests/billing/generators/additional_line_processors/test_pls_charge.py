@@ -45,14 +45,17 @@ def build_usage_result(metrics_by_account):
     )
 
 
-def build_agreement(support_type="PartnerLedSupport"):
+def build_agreement(support_type="PartnerLedSupport", pls_charge_percentage=None):
+    fulfillment = []
+    if pls_charge_percentage is not None:
+        fulfillment.append({"externalId": "plsChargePercentage", "value": pls_charge_percentage})
     return {
         "id": "AGR-1",
         "parameters": {
             "ordering": [
                 {"externalId": "supportType", "value": support_type},
             ],
-            "fulfillment": [],
+            "fulfillment": fulfillment,
         },
     }
 
@@ -242,6 +245,56 @@ def test_returns_empty_when_support_type_is_resold(journal_details, organization
 
     result = manager.process(
         build_agreement(support_type="ResoldSupport"),
+        usage_result,
+        journal_details,
+        organization_invoice,
+    )
+
+    assert result == []
+
+
+@pytest.mark.parametrize(
+    ("pls_charge_percentage", "expected_charge"),
+    [
+        ("8", Decimal("8.0")),
+        ("7.5", Decimal("7.5")),
+        ("5", Decimal("5.0")),
+        ("", Decimal("5.0")),
+        ("invalid", Decimal("5.0")),
+        (None, Decimal("5.0")),
+    ],
+)
+def test_process_uses_agreement_percentage(
+    journal_details, organization_invoice, pls_charge_percentage, expected_charge
+):
+    usage_result = build_usage_result({
+        "ACC-1": [
+            create_metric("EC2", AWSRecordTypeEnum.USAGE, "100.00"),
+            create_enterprise_metric(),
+        ],
+    })
+    agreement = build_agreement(pls_charge_percentage=pls_charge_percentage)
+    manager = PlSChargeProcessor(Decimal("5.0"))
+
+    result = manager.process(agreement, usage_result, journal_details, organization_invoice)
+
+    assert len(result) == 1
+    assert result[0].price.unit_pp == expected_charge
+
+
+def test_process_zero_agreement_percentage_generates_no_charge(
+    journal_details, organization_invoice
+):
+    usage_result = build_usage_result({
+        "ACC-1": [
+            create_metric("EC2", AWSRecordTypeEnum.USAGE, "100.00"),
+            create_enterprise_metric(),
+        ],
+    })
+    manager = PlSChargeProcessor(Decimal("5.0"))
+
+    result = manager.process(
+        build_agreement(pls_charge_percentage="0"),
         usage_result,
         journal_details,
         organization_invoice,

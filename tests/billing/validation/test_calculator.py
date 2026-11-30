@@ -209,6 +209,27 @@ def test_calculate_pls_applies_on_usage_base(calculator, expected, mpa_invoices)
     assert result.sales_price == SPP_KEPT_SALES_PRICE - Decimal("132.50")
 
 
+def test_calculate_pls_uses_agreement_charge_percentage(calculator, expected, mpa_invoices):
+    discounts = AgreementDiscounts(
+        agreement_id=AGREEMENT_ID,
+        mpa=MPA,
+        support_type=SupportTypesEnum.PARTNER_LED_SUPPORT,
+        pls_discount=Decimal("10.0"),
+        pls_charge_percentage=Decimal("8.0"),
+    )
+    split = ServiceSplit(
+        enterprise_support_charge=Decimal("200.00"),
+        usage_base=Decimal("1500.00"),
+    )
+
+    result = calculator.calculate(expected, mpa_invoices, discounts, split)
+
+    # minus the AWS enterprise support (200), plus 8% of usage and recurring fees (120)
+    # and minus 10% of that PLS charge (12)
+    assert result.sales_price == SPP_KEPT_SALES_PRICE - Decimal("92.00")
+    assert result.step_percentage(DiscountKind.PLS_CHARGE) == Decimal("8.0")
+
+
 def test_calculate_partner_led_support_replaces_enterprise_support(
     calculator, expected, service_split
 ):

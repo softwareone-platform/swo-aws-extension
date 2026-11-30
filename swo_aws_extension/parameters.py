@@ -1,5 +1,7 @@
 import copy
 import functools
+import logging
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from mpt_extension_sdk.mpt_http.utils import find_first
@@ -10,6 +12,10 @@ from swo_aws_extension.constants import (
     OrderParametersEnum,
     ParamPhasesEnum,
 )
+
+logger = logging.getLogger(__name__)
+
+MAX_PLS_CHARGE_PERCENTAGE = Decimal(100)
 
 
 def get_parameter(parameter_phase: str, param_external_id: str, source: dict[str, Any]) -> dict:
@@ -483,6 +489,37 @@ def get_pls_discount(source: dict[str, Any]) -> str | None:
         source,
     )
     return fulfillment_param.get("value", None)
+
+
+def get_pls_charge_percentage(source: dict[str, Any]) -> Decimal | None:
+    """Get the PLS charge percentage of the agreement.
+
+    Returns None when the fulfillment parameter is missing, empty or not a number
+    between 0 and 100, so the caller falls back to the default percentage.
+    """
+    fulfillment_param = get_fulfillment_parameter(
+        FulfillmentParametersEnum.PLS_CHARGE_PERCENTAGE.value,
+        source,
+    )
+    raw_value = fulfillment_param.get("value")
+    if raw_value is None or not str(raw_value).strip():
+        return None
+    try:
+        percentage = Decimal(str(raw_value).strip())
+    except InvalidOperation:
+        percentage = None
+    if (
+        percentage is None
+        or not percentage.is_finite()
+        or not 0 <= percentage <= MAX_PLS_CHARGE_PERCENTAGE
+    ):
+        logger.warning(
+            "Invalid PLS charge percentage '%s' in agreement %s, using the default",
+            raw_value,
+            source.get("id"),
+        )
+        return None
+    return percentage
 
 
 def get_service_discount(source: dict[str, Any]) -> str | None:
