@@ -27,8 +27,6 @@ def resolve_pls_charge_percentage(agreement: dict, default_percentage: Decimal) 
 class PlSChargeProcessor(AdditionalLineProcessor):
     """Processor to calculate and generate SWO Enterprise Support for AWS (PLS) charges."""
 
-    is_organization_charge: bool = True
-
     def __init__(self, default_charge_percentage: Decimal) -> None:
         self._service_name = "SWO Enterprise support for AWS"
         self._default_charge_percentage = default_charge_percentage
@@ -66,11 +64,9 @@ class PlSChargeProcessor(AdditionalLineProcessor):
         charge_amount = self._calculate_percentage_amount(base_amount, charge_percentage)
         logger.info("PLS Charge amount: %s ", charge_amount)
 
-        return [
-            self._build_org_journal_line(
-                self._service_name, charge_amount, journal_details, organization_invoice
-            )
-        ]
+        return self._build_org_journal_lines(
+            self._service_name, charge_amount, usage_result, journal_details, organization_invoice
+        )
 
     def _calculate_base_amount(
         self,

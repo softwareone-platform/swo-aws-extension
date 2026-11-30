@@ -6,7 +6,7 @@ from swo_aws_extension.billing.generators.line_processors.base import (
 from swo_aws_extension.billing.models.context import LineProcessorContext
 from swo_aws_extension.billing.models.journal_line import JournalLine
 from swo_aws_extension.billing.models.usage import ServiceMetric
-from swo_aws_extension.constants import DEC_ZERO, ItemSkuEnum
+from swo_aws_extension.constants import DEC_ZERO
 
 SPP_PREFIX = "SPP - "
 SPP_SUFFIX = (
@@ -46,7 +46,3 @@ class SppRecoveryJournalLineProcessor(JournalLineProcessor):
         if context.organization_invoice.principal_invoice_amount != DEC_ZERO:
             return []
         return super().process(metric, context)
-
-    @override
-    def _resolve_sku(self, metric: ServiceMetric, context: LineProcessorContext) -> str:
-        return ItemSkuEnum.ADDITIONAL_CHARGES_SKU.value

@@ -40,8 +40,6 @@ logger = get_logger(__name__)
 class BaseExtraDiscountProcessor(AdditionalLineProcessor):
     """Base class for all extra discounts processor."""
 
-    is_organization_charge: bool = True
-
     def __init__(self, service_name: str) -> None:
         self._service_name = service_name
 
@@ -69,11 +67,13 @@ class BaseExtraDiscountProcessor(AdditionalLineProcessor):
             return []
 
         refund_amount = self._calculate_percentage_amount(base_amount, discount_percentage)
-        return [
-            self._build_org_journal_line(
-                self._service_name, -abs(refund_amount), journal_details, organization_invoice
-            )
-        ]
+        return self._build_org_journal_lines(
+            self._service_name,
+            -abs(refund_amount),
+            usage_result,
+            journal_details,
+            organization_invoice,
+        )
 
     @abstractmethod
     def _is_applicable(self, agreement: dict, usage_result: OrganizationUsageResult) -> bool:

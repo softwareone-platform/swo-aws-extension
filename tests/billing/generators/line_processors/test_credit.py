@@ -48,4 +48,4 @@ def test_process_generates_line_with_prefix_and_sku(journal_details, credit_metr
     assert len(result) == 1
     assert result[0].description.value1 == f"{CREDIT_PREFIX}Amazon S3"
     assert result[0].price.pp_x1 == Decimal("-50.00")
-    assert result[0].search.search_item.criteria_value == ItemSkuEnum.ADDITIONAL_CHARGES_SKU
+    assert result[0].search.search_item.criteria_value == ItemSkuEnum.USAGE_SKU
