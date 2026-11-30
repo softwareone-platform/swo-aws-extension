@@ -144,6 +144,7 @@ class FulfillmentParametersEnum(StrEnum):
     RELATIONSHIP_END_DATE = "relationshipEndDate"
     SERVICE_DISCOUNT_TYPE = "serviceDiscountType"
     CRM_MIGRATION_TICKET_ID = "crmMigrationTicketId"
+    PLS_CHARGE_PERCENTAGE = "plsChargePercentage"
 
 
 class OrderProcessingTemplateEnum(StrEnum):

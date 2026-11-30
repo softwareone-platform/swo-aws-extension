@@ -30,6 +30,8 @@ class AgreementDiscounts:
     service_discount_type: str | None = None
     support_discount: Decimal = DEC_ZERO
     pls_discount: Decimal = DEC_ZERO
+    # None when the agreement does not set it: the default percentage applies
+    pls_charge_percentage: Decimal | None = None
 
     @property
     def handshake_label(self) -> str:

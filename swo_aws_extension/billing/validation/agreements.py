@@ -9,6 +9,7 @@ from swo_aws_extension.billing.validation.models import (
 from swo_aws_extension.constants import DEC_ZERO, ChannelHandshakeDeployed
 from swo_aws_extension.parameters import (
     get_channel_handshake_approval_status,
+    get_pls_charge_percentage,
     get_pls_discount,
     get_service_discount,
     get_service_discount_type,
@@ -37,6 +38,7 @@ def extract_discounts(agreement: dict) -> AgreementDiscounts:
         service_discount_type=get_service_discount_type(agreement),
         support_discount=_percentage(get_support_discount(agreement)),
         pls_discount=_percentage(get_pls_discount(agreement)),
+        pls_charge_percentage=get_pls_charge_percentage(agreement),
     )
 
 

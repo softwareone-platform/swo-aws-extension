@@ -5,6 +5,9 @@ from typing import override
 from swo_aws_extension.billing.generators.additional_line_processors.base import (
     AdditionalLineProcessor,
 )
+from swo_aws_extension.billing.generators.additional_line_processors.pls_charge import (
+    resolve_pls_charge_percentage,
+)
 from swo_aws_extension.billing.generators.currency import resolve_service_amount
 from swo_aws_extension.billing.generators.usage_utils import (
     USAGE_RECORD_TYPES,
@@ -208,9 +211,9 @@ class SupportDiscountProcessor(BaseExtraDiscountProcessor):
 class PlSDiscountProcessor(BaseExtraDiscountProcessor):
     """Processor for PLS Extra Discount."""
 
-    def __init__(self, charge_percentage: Decimal) -> None:
+    def __init__(self, default_charge_percentage: Decimal) -> None:
         super().__init__(service_name="SWO additional PLS Support discount")
-        self._charge_percentage = charge_percentage
+        self._default_charge_percentage = default_charge_percentage
 
     @override
     def _is_applicable(self, agreement: dict, usage_result: OrganizationUsageResult) -> bool:
@@ -239,4 +242,7 @@ class PlSDiscountProcessor(BaseExtraDiscountProcessor):
         if usage_total <= DEC_ZERO:
             # PlSChargeProcessor generates no charge without usage, so nothing to discount.
             return DEC_ZERO
-        return usage_total * self._charge_percentage / Decimal(100)
+        charge_percentage = resolve_pls_charge_percentage(
+            agreement, self._default_charge_percentage
+        )
+        return usage_total * charge_percentage / Decimal(100)
