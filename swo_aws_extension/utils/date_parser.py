@@ -48,3 +48,24 @@ def to_str(date_str: str) -> str:
     date_part = parsed.strftime("%Y-%m-%d %H:%M:%S.")
     ms = format(parsed.microsecond // 1000, "03d")
     return f"{date_part}{ms}"
+
+
+def next_month_end(reference: dt.datetime) -> dt.datetime:
+    """Return the end of the month of the reference, or of the next month on its last day.
+
+    Args:
+        reference: A datetime object within the target month.
+
+    Returns:
+        A datetime object at the end of the last day of the month.
+    """
+    month_end = end_of_month(reference)
+    if reference.date() == month_end.date():
+        return end_of_month(month_end + dt.timedelta(days=1))
+    return month_end
+
+
+def start_of_day(reference: dt.datetime) -> dt.datetime:
+    """Return the first instant of the reference day in UTC."""
+    utc_reference = to_utc(reference)
+    return utc_reference.replace(hour=0, minute=0, second=0, microsecond=0)

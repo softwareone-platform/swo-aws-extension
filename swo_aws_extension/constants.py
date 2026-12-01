@@ -52,6 +52,13 @@ class SubscriptionStatus(StrEnum):
     TERMINATING = "Terminating"
 
 
+CLOSED_SUBSCRIPTION_STATUSES = frozenset((
+    SubscriptionStatus.EXPIRED,
+    SubscriptionStatus.TERMINATED,
+    SubscriptionStatus.TERMINATING,
+))
+
+
 class ResponsibilityTransferStatus(StrEnum):
     """Responsibility transfer statuses."""
 
@@ -146,6 +153,10 @@ class FulfillmentParametersEnum(StrEnum):
     SERVICE_DISCOUNT_TYPE = "serviceDiscountType"
     CRM_MIGRATION_TICKET_ID = "crmMigrationTicketId"
     PLS_CHARGE_PERCENTAGE = "plsChargePercentage"
+    TERMINATION_SCENARIO = "terminationScenario"
+    TERMINATION_PHASE = "terminationPhase"
+    CRM_REMOVAL_REQUEST_TICKET_ID = "crmRemovalRequestTicketId"
+    OFFBOARD_EXECUTION_ARN = "offboardExecutionArn"
 
 
 class OrderProcessingTemplateEnum(StrEnum):
@@ -215,6 +226,32 @@ class ChannelHandshakeStatusEnum(StrEnum):
     EXPIRED = "EXPIRED"
 
 
+class TerminationScenario(StrEnum):
+    """Termination scenarios of a master payer subscription."""
+
+    FIXED_COMMITMENT = "fixedCommitment"
+    NO_COMMITMENT = "noCommitment"
+    NOTICE_PERIOD_SIGNED = "noticePeriodSigned"
+    NOTICE_PERIOD_NOT_SIGNED = "noticePeriodNotSigned"
+    CUSTOMER_WITHDRAWAL = "customerWithdrawal"
+    NO_ACTIVE_TRANSFER = "noActiveTransfer"
+
+
+class TerminationPhaseEnum(StrEnum):
+    """Phases of the scenario-based termination pipeline, in order."""
+
+    REQUEST_COMMITMENT_REMOVAL = "requestCommitmentRemoval"
+    WAIT_COMMITMENT_RELEASE = "waitCommitmentRelease"
+    SCHEDULE_WITHDRAWAL = "scheduleWithdrawal"
+    CREATE_TERMINATION_TICKET = "createTerminationTicket"
+    WAIT_CLEANUP_DATE = "waitCleanupDate"
+    REMOVE_CUSTOMER_SCRIPTS = "removeCustomerScripts"
+    REMOVE_PARTNER_CENTRAL_CUSTOMER = "removePartnerCentralCustomer"
+    REMOVE_BILLING_GROUP = "removeBillingGroup"
+    TERMINATE_LINKED_SUBSCRIPTIONS = "terminateLinkedSubscriptions"
+    COMPLETE_ORDER = "completeOrder"
+
+
 class ChannelHandshakeDeployed(StrEnum):
     """Channel Handshake deployed status."""
 
@@ -240,13 +277,6 @@ CUSTOMER_ROLES_NOT_DEPLOYED_MESSAGE = (
     "It seems there is an error with the configured SWO access. SWO roles have not "
     "been created yet. The SWO support team will contact you. Please move the order to "
     "'processing' status once the roles are created."
-)
-
-COMMITMENT_ENABLED_ERROR_MESSAGE = (
-    "Order failed due to invalid date in terminate responsibility agreement"
-    " with reason: The selected withdrawal date doesn't meet the terms of your"
-    " partner agreement. Visit AWS Partner Central to view your "
-    "partner agreements or contact your AWS Partner for help."
 )
 
 

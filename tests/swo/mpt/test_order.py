@@ -1,6 +1,11 @@
 import pytest
+from mpt_extension_sdk.mpt_http.base import MPTClient
 
-from swo_aws_extension.swo.mpt.order import ORDERS_QUERY_BATCH_SIZE, get_orders_by_ids
+from swo_aws_extension.swo.mpt.order import (
+    ORDERS_QUERY_BATCH_SIZE,
+    create_termination_order,
+    get_orders_by_ids,
+)
 
 
 @pytest.fixture
@@ -34,3 +39,20 @@ def test_get_orders_by_ids_without_ids_does_not_query(mpt_client, mock_get_order
 
     assert result == {}
     mock_get_orders_by_query.assert_not_called()
+
+
+def test_create_termination_order(mocker):
+    client = mocker.MagicMock(spec=MPTClient)
+    client.post.return_value.json.return_value = {"id": "ORD-1"}
+
+    result = create_termination_order(client, "AGR-1", ["SUB-1"])
+
+    assert result == {"id": "ORD-1"}
+    client.post.assert_called_once_with(
+        "/commerce/orders",
+        json={
+            "type": "Termination",
+            "agreement": {"id": "AGR-1"},
+            "subscriptions": [{"id": "SUB-1"}],
+        },
+    )

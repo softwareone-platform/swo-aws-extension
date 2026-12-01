@@ -5,10 +5,11 @@ from dataclasses import dataclass
 from mpt_extension_sdk.flows.context import Context as BaseContext
 
 from swo_aws_extension.aws.client import AWSClient
-from swo_aws_extension.constants import AccountTypesEnum
+from swo_aws_extension.constants import AccountTypesEnum, TerminationScenario
 from swo_aws_extension.parameters import (
     get_account_type,
     get_phase,
+    get_termination_phase,
     is_migration_order,
 )
 
@@ -27,7 +28,6 @@ class InitialAWSContext(BaseContext):  # noqa: WPS214
     subscriptions: list[dict] | None = None
     order_authorization: dict | None = None
     bootstrap_roles_status: dict | None = None
-    termination_effective_date: dt.datetime | None = None
 
     @property
     def pm_account_id(self):
@@ -103,3 +103,19 @@ class PurchaseContext(InitialAWSContext):
 
     def __str__(self):
         return f"PurchaseContext: {self.order_id} {self.order_type}"
+
+
+@dataclass
+class TerminateContext(InitialAWSContext):
+    """Termination order context."""
+
+    termination_scenario: TerminationScenario | None = None
+    termination_effective_date: dt.datetime | None = None
+
+    @property
+    def termination_phase(self) -> str | None:
+        """Termination phase of the order."""
+        return get_termination_phase(self.order)
+
+    def __str__(self):
+        return f"TerminateContext: {self.order_id} {self.order_type}"

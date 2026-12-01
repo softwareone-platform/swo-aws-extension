@@ -15,7 +15,7 @@ The repository currently has stable coverage in these areas:
 
 - extension registration and startup checks in [`tests/test_extension.py`](../tests/test_extension.py), [`tests/test_initializer.py`](../tests/test_initializer.py), and Django settings under [`tests/django/`](../tests/django)
 - AWS client and configuration behavior in [`tests/aws/`](../tests/aws)
-- fulfillment, jobs, steps, and validation flows in [`tests/flows/`](../tests/flows); the AWS migration sync job and its helpers are covered under [`tests/flows/jobs/`](../tests/flows/jobs)
+- fulfillment, jobs, steps, and validation flows in [`tests/flows/`](../tests/flows); the AWS migration sync job and its helpers are covered under [`tests/flows/jobs/`](../tests/flows/jobs), and the termination steps under [`tests/flows/steps/termination/`](../tests/flows/steps/termination)
 - management commands and helpers in [`tests/management/`](../tests/management)
 - Marketplace, CCP, CRM, notification, and query-builder integrations under [`tests/swo/`](../tests/swo), one subdirectory per service; the agreement and subscription sync is covered under [`tests/swo/mpt/sync/`](../tests/swo/mpt/sync)
 - Airtable, file-builder, processor, and utility behavior in [`tests/airtable/`](../tests/airtable), [`tests/file_builder/`](../tests/file_builder), [`tests/processor/`](../tests/processor), and [`tests/utils/`](../tests/utils)

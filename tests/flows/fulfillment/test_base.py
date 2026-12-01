@@ -6,7 +6,8 @@ from swo_aws_extension.constants import (
     MigrationOrderEnum,
 )
 from swo_aws_extension.flows.fulfillment.base import fulfill_order, setup_contexts
-from swo_aws_extension.flows.order import InitialAWSContext
+from swo_aws_extension.flows.fulfillment.pipelines import pipeline_error_handler
+from swo_aws_extension.flows.order import InitialAWSContext, TerminateContext
 
 
 def test_fulfill_new_aws_environment(
@@ -103,7 +104,7 @@ def test_fulfill_regular_order_does_not_use_migration_pipeline(
 
 def test_fulfill_termination_order(mocker, mpt_client, order_factory):
     mock_terminate = mocker.patch(
-        "swo_aws_extension.flows.fulfillment.base.terminate.run", spec=True
+        "swo_aws_extension.flows.fulfillment.base.terminate_by_scenario.run", spec=True
     )
     termination_order = order_factory(
         order_type="Termination",
@@ -112,7 +113,11 @@ def test_fulfill_termination_order(mocker, mpt_client, order_factory):
 
     fulfill_order(mpt_client, context)  # act
 
-    mock_terminate.assert_called_once()
+    mock_terminate.assert_called_once_with(
+        mpt_client,
+        TerminateContext.from_context(context),
+        error_handler=pipeline_error_handler,
+    )
 
 
 @pytest.mark.parametrize("order_type", ["Change", "Unknown"])

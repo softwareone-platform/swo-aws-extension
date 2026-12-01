@@ -1140,3 +1140,38 @@ def test_get_linked_accounts_dedup_across_views(mocker):
         {"account_id": "111111111111", "account_name": "Account One"},
         {"account_id": "222222222222", "account_name": "Account Two"},
     ]
+
+
+def test_delete_billing_group(config, aws_client_factory):
+    mock_aws_client, mock_client = aws_client_factory(config, "test_account_id", "test_role_name")
+    mock_client.delete_billing_group.return_value = {"Arn": "arn:bg"}
+
+    result = mock_aws_client.delete_billing_group("arn:bg")
+
+    assert result == {"Arn": "arn:bg"}
+    mock_client.delete_billing_group.assert_called_once_with(Arn="arn:bg")
+
+
+def test_delete_relationship_in_partner_central(config, aws_client_factory):
+    mock_aws_client, mock_client = aws_client_factory(config, "test_account_id", "test_role_name")
+    mock_client.exceptions.ResourceNotFoundException = ResourceNotFoundException
+
+    result = mock_aws_client.delete_relationship_in_partner_central("pma-1", "rs-1")
+
+    assert result is True
+    mock_client.delete_relationship.assert_called_once_with(
+        catalog="AWS",
+        identifier="rs-1",
+        programManagementAccountIdentifier="pma-1",
+        clientToken="rs-1",
+    )
+
+
+def test_delete_relationship_not_found(config, aws_client_factory, resource_not_found_error):
+    mock_aws_client, mock_client = aws_client_factory(config, "test_account_id", "test_role_name")
+    mock_client.exceptions.ResourceNotFoundException = ResourceNotFoundException
+    mock_client.delete_relationship.side_effect = resource_not_found_error
+
+    result = mock_aws_client.delete_relationship_in_partner_central("pma-1", "rs-1")
+
+    assert result is False

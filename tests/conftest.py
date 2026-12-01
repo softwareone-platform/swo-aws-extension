@@ -381,6 +381,10 @@ def fulfillment_parameters_factory():
         crm_migration_ticket_id="",
         support_discount="",
         service_discount="",
+        termination_scenario="",
+        termination_phase="",
+        crm_removal_request_ticket_id="",
+        offboard_execution_arn="",
     ):
         return [
             {
@@ -475,6 +479,22 @@ def fulfillment_parameters_factory():
             {
                 "externalId": FulfillmentParametersEnum.SERVICE_DISCOUNT.value,
                 "value": service_discount,
+            },
+            {
+                "externalId": FulfillmentParametersEnum.TERMINATION_SCENARIO.value,
+                "value": termination_scenario,
+            },
+            {
+                "externalId": FulfillmentParametersEnum.TERMINATION_PHASE.value,
+                "value": termination_phase,
+            },
+            {
+                "externalId": FulfillmentParametersEnum.CRM_REMOVAL_REQUEST_TICKET_ID.value,
+                "value": crm_removal_request_ticket_id,
+            },
+            {
+                "externalId": FulfillmentParametersEnum.OFFBOARD_EXECUTION_ARN.value,
+                "value": offboard_execution_arn,
             },
         ]
 
@@ -1218,3 +1238,16 @@ def mock_crm_client(mocker):
     return mocker.patch(
         "swo_aws_extension.flows.steps.crm_tickets.ticket_manager.get_service_client"
     )
+
+
+@pytest.fixture
+def order_without_fulfillment_parameter(order_factory, fulfillment_parameters_factory):
+    def factory(external_id, order_type="Termination"):
+        fulfillment_parameters = [
+            parameter
+            for parameter in fulfillment_parameters_factory()
+            if parameter["externalId"] != external_id
+        ]
+        return order_factory(order_type=order_type, fulfillment_parameters=fulfillment_parameters)
+
+    return factory

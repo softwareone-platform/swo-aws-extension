@@ -1,5 +1,7 @@
 import datetime as dt
 
+import pytest
+
 from swo_aws_extension.utils import date_parser
 
 NAIVE_DT_STR = "2024-06-15T10:30:00"
@@ -79,3 +81,34 @@ def test_format_date_zero_microseconds_formats_correctly():
     result = date_parser.to_str(DT_WITH_ZERO_MS_STR)
 
     assert result == "2024-06-15 00:00:00.000"
+
+
+@pytest.mark.parametrize(
+    ("reference", "expected"),
+    [
+        (
+            dt.datetime.fromisoformat("2026-12-01T10:00:00+00:00"),
+            dt.datetime.fromisoformat("2026-12-31T23:59:59.999000+00:00"),
+        ),
+        (
+            dt.datetime.fromisoformat("2026-12-31T10:00:00+00:00"),
+            dt.datetime.fromisoformat("2027-01-31T23:59:59.999000+00:00"),
+        ),
+        (
+            dt.datetime.fromisoformat("2027-01-31T00:00:00+00:00"),
+            dt.datetime.fromisoformat("2027-02-28T23:59:59.999000+00:00"),
+        ),
+    ],
+)
+def test_next_month_end(reference, expected):
+    result = date_parser.next_month_end(reference)
+
+    assert result == expected
+
+
+def test_start_of_day():
+    reference = dt.datetime.fromisoformat("2027-01-31T23:59:59.999000-05:00")
+
+    result = date_parser.start_of_day(reference)
+
+    assert result == dt.datetime.fromisoformat("2027-02-01T00:00:00+00:00")

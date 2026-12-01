@@ -3,6 +3,7 @@ from typing import Any
 
 from mpt_extension_sdk.mpt_http.base import MPTClient
 from mpt_extension_sdk.mpt_http.mpt import _paginated  # ruff:ignore[import-private-name]
+from mpt_extension_sdk.mpt_http.wrap_http_error import wrap_mpt_http_error
 
 from swo_aws_extension.swo.rql.query_builder import RQLQuery
 
@@ -51,3 +52,20 @@ def get_orders_by_ids(
         for order in get_orders_by_query(mpt_client, query, limit=ORDERS_QUERY_BATCH_SIZE):
             orders[order["id"]] = order
     return orders
+
+
+@wrap_mpt_http_error
+def create_termination_order(
+    mpt_client: MPTClient, agreement_id: str, subscription_ids: list[str]
+) -> dict[str, Any]:
+    """Create the termination order of the subscription_ids of the agreement_id."""
+    response = mpt_client.post(
+        "/commerce/orders",
+        json={
+            "type": "Termination",
+            "agreement": {"id": agreement_id},
+            "subscriptions": [{"id": subscription_id} for subscription_id in subscription_ids],
+        },
+    )
+    response.raise_for_status()
+    return response.json()

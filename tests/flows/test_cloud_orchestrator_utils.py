@@ -9,10 +9,12 @@ from swo_aws_extension.constants import (
 from swo_aws_extension.flows.cloud_orchestrator_utils import (
     check_onboard_status,
     get_feature_version_onboard_request,
+    get_offboard_request,
+    offboard,
     onboard,
     upgrade,
 )
-from swo_aws_extension.flows.order import PurchaseContext
+from swo_aws_extension.flows.order import PurchaseContext, TerminateContext
 from swo_aws_extension.swo.cloud_orchestrator.client import CloudOrchestratorClient
 from swo_aws_extension.swo.cloud_orchestrator.errors import (
     CloudOrchestratorMissingExecutionArnError,
@@ -281,3 +283,44 @@ def test_check_onboard_status_empty_status(mocker, config, order_factory):
 
     assert not result
     co_client_mock.get_deployment_status.assert_called_once_with("arn:test")
+
+
+@pytest.mark.parametrize(
+    ("offboard_response", "expected"),
+    [
+        ({"execution_arn": FIRST_EXECUTION_ARN}, [FIRST_EXECUTION_ARN]),
+        (
+            {"executions": [{"execution_arn": FIRST_EXECUTION_ARN}, {"deployment_id": "d-2"}]},
+            [FIRST_EXECUTION_ARN],
+        ),
+        ({}, []),
+    ],
+)
+def test_offboard_reads_both_response_shapes(mocker, config, offboard_response, expected):
+    co_client_mock = mocker.MagicMock(spec=CloudOrchestratorClient)
+    co_client_mock.offboard_customer.return_value = offboard_response
+    mocker.patch(f"{MODULE}.CloudOrchestratorClient", return_value=co_client_mock)
+
+    result = offboard(config, {"scu": "US-SCU-1"})
+
+    assert result == expected
+
+
+@pytest.mark.parametrize(
+    ("buyer_external_ids", "expected_scu"),
+    [({"erpCustomer": "US-SCU-999999"}, "US-SCU-999999"), ({}, DEFAULT_SCU)],
+)
+def test_offboard_request(
+    order_factory, order_parameters_factory, buyer_external_ids, expected_scu
+):
+    buyer = {"id": "BUY-1111-1111", "name": "A buyer", "externalIds": buyer_external_ids}
+    order = order_factory(
+        order_type="Termination",
+        order_parameters=order_parameters_factory(mpa_id="123456789012"),
+        buyer=buyer,
+    )
+    context = TerminateContext.from_order_data(order)
+
+    result = get_offboard_request(context)
+
+    assert result == {"scu": expected_scu, "master_payer_id": "123456789012"}

@@ -9,9 +9,9 @@ from swo_aws_extension.flows.fulfillment.pipelines import (
     purchase_existing_aws_environment,
     purchase_migration,
     purchase_new_aws_environment,
-    terminate,
 )
-from swo_aws_extension.flows.order import InitialAWSContext, PurchaseContext
+from swo_aws_extension.flows.fulfillment.termination_pipeline import terminate_by_scenario
+from swo_aws_extension.flows.order import InitialAWSContext, PurchaseContext, TerminateContext
 from swo_aws_extension.flows.order_utils import switch_order_status_to_failed
 
 logger = logging.getLogger(__name__)
@@ -70,7 +70,10 @@ def fulfill_order(client: MPTClient, context: InitialAWSContext) -> None:
     logger.info("%s - Start processing %s", context.order_id, context.order_type)
 
     if context.is_termination_order():
-        terminate.run(client, context, error_handler=pipeline_error_handler)
+        logger.info("%s - Pipeline - Starting: terminate by scenario", context.order_id)
+        terminate_by_scenario.run(
+            client, TerminateContext.from_context(context), error_handler=pipeline_error_handler
+        )
     elif context.is_purchase_order():
         _handle_purchase_order(client, context)
     else:

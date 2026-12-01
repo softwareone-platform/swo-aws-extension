@@ -32,6 +32,36 @@ get_ordering_parameter = functools.partial(get_parameter, ParamPhasesEnum.ORDERI
 get_fulfillment_parameter = functools.partial(get_parameter, ParamPhasesEnum.FULFILLMENT.value)
 
 
+class MissingFulfillmentParameterError(Exception):
+    """The order has no fulfillment parameter with the external id."""
+
+    def __init__(self, external_id: str) -> None:
+        self.external_id = external_id
+        super().__init__(f"Fulfillment parameter '{external_id}' is missing on the order")
+
+
+def get_missing_fulfillment_parameters(
+    source: dict[str, Any], external_ids: tuple[str, ...]
+) -> list[str]:
+    """Return the external ids from the external_ids that the source has no parameter for."""
+    return [
+        external_id
+        for external_id in external_ids
+        if not get_fulfillment_parameter(external_id, source)
+    ]
+
+
+def _set_existing_fulfillment_parameter(
+    order: dict[str, Any], external_id: str, parameter_value: str
+) -> dict[str, Any]:
+    updated_order = copy.deepcopy(order)
+    fulfillment_param = get_fulfillment_parameter(external_id, updated_order)
+    if not fulfillment_param:
+        raise MissingFulfillmentParameterError(external_id)
+    fulfillment_param["value"] = parameter_value
+    return updated_order
+
+
 def get_mpa_account_id(source: dict[str, Any]) -> str | None:
     """Get the Master Payer Account ID from the ordering parameter or None if it is not set."""
     ordering_param = get_ordering_parameter(
@@ -725,3 +755,79 @@ def set_crm_migration_ticket_id(order: dict[str, Any], ticket_id: str) -> dict[s
     )
     fulfillment_param["value"] = ticket_id
     return updated_order
+
+
+def get_termination_scenario(source: dict[str, Any]) -> str | None:
+    """Get the termination scenario from the fulfillment parameter or None if it is not set."""
+    fulfillment_param = get_fulfillment_parameter(
+        FulfillmentParametersEnum.TERMINATION_SCENARIO.value,
+        source,
+    )
+    return fulfillment_param.get("value", None)
+
+
+def set_termination_scenario(order: dict[str, Any], scenario: str) -> dict[str, Any]:
+    """Set the termination scenario on the fulfillment parameters.
+
+    This function MUST raise `MissingFulfillmentParameterError` when the order has no parameter.
+    """
+    return _set_existing_fulfillment_parameter(
+        order, FulfillmentParametersEnum.TERMINATION_SCENARIO.value, scenario
+    )
+
+
+def get_termination_phase(source: dict[str, Any]) -> str | None:
+    """Get the termination phase from the fulfillment parameter or None if it is not set."""
+    fulfillment_param = get_fulfillment_parameter(
+        FulfillmentParametersEnum.TERMINATION_PHASE.value,
+        source,
+    )
+    return fulfillment_param.get("value", None)
+
+
+def set_termination_phase(order: dict[str, Any], phase: str) -> dict[str, Any]:
+    """Set the termination phase on the fulfillment parameters.
+
+    This function MUST raise `MissingFulfillmentParameterError` when the order has no parameter.
+    """
+    return _set_existing_fulfillment_parameter(
+        order, FulfillmentParametersEnum.TERMINATION_PHASE.value, phase
+    )
+
+
+def get_crm_removal_request_ticket_id(source: dict[str, Any]) -> str | None:
+    """Get the CRM removal request ticket ID from the fulfillment parameter."""
+    fulfillment_param = get_fulfillment_parameter(
+        FulfillmentParametersEnum.CRM_REMOVAL_REQUEST_TICKET_ID.value,
+        source,
+    )
+    return fulfillment_param.get("value", None)
+
+
+def set_crm_removal_request_ticket_id(order: dict[str, Any], ticket_id: str) -> dict[str, Any]:
+    """Set the CRM removal request ticket id on the fulfillment parameters.
+
+    This function MUST raise `MissingFulfillmentParameterError` when the order has no parameter.
+    """
+    return _set_existing_fulfillment_parameter(
+        order, FulfillmentParametersEnum.CRM_REMOVAL_REQUEST_TICKET_ID.value, ticket_id
+    )
+
+
+def get_offboard_execution_arn(source: dict[str, Any]) -> str | None:
+    """Get the offboard execution ARN from the fulfillment parameter."""
+    fulfillment_param = get_fulfillment_parameter(
+        FulfillmentParametersEnum.OFFBOARD_EXECUTION_ARN.value,
+        source,
+    )
+    return fulfillment_param.get("value", None)
+
+
+def set_offboard_execution_arn(order: dict[str, Any], execution_arn: str) -> dict[str, Any]:
+    """Set the offboard execution ARN on the fulfillment parameters.
+
+    This function MUST raise `MissingFulfillmentParameterError` when the order has no parameter.
+    """
+    return _set_existing_fulfillment_parameter(
+        order, FulfillmentParametersEnum.OFFBOARD_EXECUTION_ARN.value, execution_arn
+    )

@@ -147,21 +147,6 @@ def test_purchase_migration_moves_handshake_timeout_phase(
     assert get_phase(context.order) == PhasesEnum.CREATE_SUBSCRIPTION.value
 
 
-def test_terminate_steps():
-    expected_step_classes = [
-        "SetupContext",
-        "ValidateTerminationOrder",
-        "TerminateResponsibilityTransferStep",
-        "CRMTicketTerminateOrder",
-        "WaitTerminateResponsibilityTransferStep",
-        "CompleteTerminationOrder",
-    ]
-
-    result = [step.__class__.__name__ for step in pipelines.terminate.queue]
-
-    assert result == expected_step_classes
-
-
 def test_pipeline_error_handler(mocker):
     next_step_mock = mocker.MagicMock(spec=Step)
     context = Context({"id": "order-id"})

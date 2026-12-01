@@ -275,6 +275,12 @@ class AWSClient:
         )
 
     @wrap_boto3_error
+    def delete_billing_group(self, billing_group_arn: str) -> dict:
+        """Delete the billing group of the billing_group_arn."""
+        billing_conductor_client = self._get_billing_conductor_client()
+        return billing_conductor_client.delete_billing_group(Arn=billing_group_arn)
+
+    @wrap_boto3_error
     def get_program_management_id_by_account(self, account_id) -> str:
         """Get Program Management Account Identifier by account ID."""
         partner_central_client = self._get_partner_central_client()
@@ -316,6 +322,30 @@ class AWSClient:
         if requested_support_plan:
             request["requestedSupportPlan"] = requested_support_plan
         return partner_central_client.create_relationship(**request)
+
+    @wrap_boto3_error
+    def delete_relationship_in_partner_central(
+        self, pma_identifier: str, relationship_id: str
+    ) -> bool:
+        """Delete the relationship_id of the pma_identifier in Partner Central.
+
+        The client token is the relationship_id, so a retried call stays idempotent. A
+        relationship that Partner Central no longer has counts as deleted.
+
+        Returns:
+            True when this call deleted the relationship, False when it did not exist.
+        """
+        partner_central_client = self._get_partner_central_client()
+        try:
+            partner_central_client.delete_relationship(
+                catalog="AWS",
+                identifier=relationship_id,
+                programManagementAccountIdentifier=pma_identifier,
+                clientToken=relationship_id,
+            )
+        except partner_central_client.exceptions.ResourceNotFoundException:
+            return False
+        return True
 
     @wrap_boto3_error
     def create_channel_handshake(

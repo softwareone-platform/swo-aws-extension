@@ -46,11 +46,21 @@ The runtime is organised as a pipeline-driven fulfilment flow:
    the order: the pipeline continues to the CRM ticket and the subscription.
    The migrated account keeps its CCO and ERP
    project; customer roles and services are not deployed.
-3. **Pipelines and steps** (`flows/fulfillment/pipelines.py`, `flows/steps/`) —
-   each pipeline is an ordered sequence of `BasePhaseStep` steps that create
-   resources, poll status, raise tickets, and advance the order phase. Order
-   data flows through the steps as an `InitialAWSContext` / `PurchaseContext`
-   (`flows/order.py`).
+   Termination orders run the scenario-based termination pipeline
+   (`flows/fulfillment/termination_pipeline.py`) with a `TerminateContext`.
+   The pipeline detects the termination scenario once and stores the scenario
+   and the termination phase on the order. Each later step runs in one phase
+   and skips the scenarios that it does not apply to. The order stays in
+   processing until the cleanup on the billing transfer end date is done.
+   The scenarios and the cleanup are described in
+   [AWS: TDR Offboarding](https://softwareone.atlassian.net/wiki/pages/viewpage.action?pageId=8221524246).
+3. **Pipelines and steps** (`flows/fulfillment/pipelines.py`,
+   `flows/fulfillment/termination_pipeline.py`, `flows/steps/`) — each
+   pipeline is an ordered sequence of `BasePhaseStep` steps that create
+   resources, poll status, raise tickets, and advance the order phase. The
+   termination steps live in `flows/steps/termination/`. Order data flows
+   through the steps as an `InitialAWSContext`, `PurchaseContext` or
+   `TerminateContext` (`flows/order.py`).
 4. **Validation** (`flows/validation/base.py`) — pre-fulfilment validation and
    parameter visibility/requirement rules driven by account type. The
    `masterPayerID` parameter is hidden on every order except Purchase drafts

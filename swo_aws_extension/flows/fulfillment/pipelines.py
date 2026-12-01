@@ -13,7 +13,7 @@ from swo_aws_extension.flows.steps.check_billing_transfer_invitation import (
 from swo_aws_extension.flows.steps.check_channel_handshake_status import CheckChannelHandshakeStatus
 from swo_aws_extension.flows.steps.check_customer_roles import CheckCustomerRoles
 from swo_aws_extension.flows.steps.check_onboard_status import CheckOnboardStatus
-from swo_aws_extension.flows.steps.complete_order import CompleteOrder, CompleteTerminationOrder
+from swo_aws_extension.flows.steps.complete_order import CompleteOrder
 from swo_aws_extension.flows.steps.configure_apn_program import ConfigureAPNProgram
 from swo_aws_extension.flows.steps.contract_card import ContractCardStep
 from swo_aws_extension.flows.steps.create_billing_transfer_invitation import (
@@ -27,7 +27,6 @@ from swo_aws_extension.flows.steps.crm_tickets.new_account import CRMTicketNewAc
 from swo_aws_extension.flows.steps.crm_tickets.onboard_services import CRMTicketOnboardServices
 from swo_aws_extension.flows.steps.crm_tickets.order_fail import CRMTicketOrderFail
 from swo_aws_extension.flows.steps.crm_tickets.pls import CRMTicketPLS
-from swo_aws_extension.flows.steps.crm_tickets.terminate_order import CRMTicketTerminateOrder
 from swo_aws_extension.flows.steps.onboard_services import OnboardServices
 from swo_aws_extension.flows.steps.set_migration_fulfillment_parameters import (
     SetMigrationFulfillmentParameters,
@@ -38,13 +37,8 @@ from swo_aws_extension.flows.steps.set_ordering_parameters_visibility import (
 from swo_aws_extension.flows.steps.setup_context import SetupContext
 from swo_aws_extension.flows.steps.skip_phase import SkipPhaseStep
 from swo_aws_extension.flows.steps.swo_job import SWOJobStep
-from swo_aws_extension.flows.steps.terminate import TerminateResponsibilityTransferStep
 from swo_aws_extension.flows.steps.validate_migration_order import ValidateMigrationOrder
 from swo_aws_extension.flows.steps.validate_order import ValidateOrder
-from swo_aws_extension.flows.steps.validate_termination_order import ValidateTerminationOrder
-from swo_aws_extension.flows.steps.wait_terminate_responsibility_transfer import (
-    WaitTerminateResponsibilityTransferStep,
-)
 from swo_aws_extension.swo.notifications.teams import (
     notify_one_time_error,
 )
@@ -145,13 +139,4 @@ purchase_migration = Pipeline(
     CRMTicketMigration(config),
     CreateSubscription(config, next_phase=PhasesEnum.COMPLETED),
     CompleteOrder(config),
-)
-
-terminate = Pipeline(
-    SetupContext(config),
-    ValidateTerminationOrder(),
-    TerminateResponsibilityTransferStep(config),
-    CRMTicketTerminateOrder(config),
-    WaitTerminateResponsibilityTransferStep(config),
-    CompleteTerminationOrder(config),
 )

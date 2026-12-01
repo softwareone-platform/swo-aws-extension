@@ -5,6 +5,7 @@ import pytest
 from swo_aws_extension import parameters
 from swo_aws_extension.constants import (
     AccountTypesEnum,
+    FulfillmentParametersEnum,
     MigrationOrderEnum,
     OrderParametersEnum,
 )
@@ -219,3 +220,72 @@ def test_get_pls_charge_percentage_not_set():
     result = parameters.get_pls_charge_percentage(source)
 
     assert result is None
+
+
+def test_set_termination_scenario(order_factory):
+    order = order_factory()
+
+    result = parameters.set_termination_scenario(order, "noCommitment")
+
+    assert parameters.get_termination_scenario(result) == "noCommitment"
+
+
+def test_set_termination_phase(order_factory):
+    order = order_factory()
+
+    result = parameters.set_termination_phase(order, "waitCleanupDate")
+
+    assert parameters.get_termination_phase(result) == "waitCleanupDate"
+
+
+def test_set_crm_removal_request_ticket_id(order_factory):
+    order = order_factory()
+
+    result = parameters.set_crm_removal_request_ticket_id(order, "CS-1")
+
+    assert parameters.get_crm_removal_request_ticket_id(result) == "CS-1"
+
+
+def test_set_offboard_execution_arn(order_factory):
+    order = order_factory()
+
+    result = parameters.set_offboard_execution_arn(order, "arn-1,arn-2")
+
+    assert parameters.get_offboard_execution_arn(result) == "arn-1,arn-2"
+
+
+@pytest.mark.parametrize(
+    ("setter", "external_id"),
+    [
+        (parameters.set_termination_scenario, FulfillmentParametersEnum.TERMINATION_SCENARIO),
+        (parameters.set_termination_phase, FulfillmentParametersEnum.TERMINATION_PHASE),
+        (
+            parameters.set_crm_removal_request_ticket_id,
+            FulfillmentParametersEnum.CRM_REMOVAL_REQUEST_TICKET_ID,
+        ),
+        (parameters.set_offboard_execution_arn, FulfillmentParametersEnum.OFFBOARD_EXECUTION_ARN),
+    ],
+)
+def test_termination_setter_refuses_missing_parameter(
+    order_without_fulfillment_parameter, setter, external_id
+):
+    order = order_without_fulfillment_parameter(external_id.value)
+
+    with pytest.raises(parameters.MissingFulfillmentParameterError) as error:
+        setter(order, "value")
+
+    assert error.value.external_id == external_id.value
+
+
+def test_get_missing_fulfillment_parameters(order_without_fulfillment_parameter):
+    order = order_without_fulfillment_parameter(FulfillmentParametersEnum.TERMINATION_PHASE.value)
+
+    result = parameters.get_missing_fulfillment_parameters(
+        order,
+        (
+            FulfillmentParametersEnum.TERMINATION_SCENARIO.value,
+            FulfillmentParametersEnum.TERMINATION_PHASE.value,
+        ),
+    )
+
+    assert result == [FulfillmentParametersEnum.TERMINATION_PHASE.value]

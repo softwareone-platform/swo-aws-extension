@@ -1,7 +1,7 @@
 import pytest
 
 from swo_aws_extension.constants import AccountTypesEnum, MigrationOrderEnum, PhasesEnum
-from swo_aws_extension.flows.order import InitialAWSContext, PurchaseContext
+from swo_aws_extension.flows.order import InitialAWSContext, PurchaseContext, TerminateContext
 
 
 def test_from_order_data(order_factory, agreement_factory):
@@ -140,3 +140,18 @@ def test_purchase_context_str(order_factory):
     result = PurchaseContext.from_order_data(order)
 
     assert str(result) == "PurchaseContext: ORD-1234 purchase"
+
+
+def test_terminate_context_reads_termination_phase(order_factory, fulfillment_parameters_factory):
+    order = order_factory(
+        fulfillment_parameters=fulfillment_parameters_factory(termination_phase="waitCleanupDate")
+    )
+    context = InitialAWSContext.from_order_data(order)
+
+    result = TerminateContext.from_context(context)
+
+    assert (result.termination_phase, result.termination_scenario, str(result)) == (
+        "waitCleanupDate",
+        None,
+        f"TerminateContext: {order['id']} {order['type']}",
+    )

@@ -5,7 +5,7 @@ from swo_aws_extension.constants import (
     CLOUD_ORCHESTRATOR_ONBOARDING_TYPE,
     DEFAULT_SCU,
 )
-from swo_aws_extension.flows.order import PurchaseContext
+from swo_aws_extension.flows.order import InitialAWSContext, PurchaseContext
 from swo_aws_extension.parameters import (
     get_mpa_account_id,
     get_support_type,
@@ -78,3 +78,29 @@ def check_onboard_status(config: Config, context: PurchaseContext, execution_arn
     co_client = CloudOrchestratorClient(config)
     onboard_status = co_client.get_deployment_status(execution_arn_value)
     return (onboard_status.get("status") or "").lower()
+
+
+def get_offboard_request(context: InitialAWSContext) -> dict:
+    """Build the offboard request payload from the SCU and the master payer id of the context."""
+    return {
+        "scu": context.buyer.get("externalIds", {}).get("erpCustomer") or DEFAULT_SCU,
+        "master_payer_id": get_mpa_account_id(context.order),
+    }
+
+
+def offboard(config: Config, offboard_payload: dict) -> list[str]:
+    """Offboard the customer and return the execution ARNs of the response.
+
+    The response MAY hold one `execution_arn`, like the onboard response, or an `executions`
+    list, like the upgrade response. This function reads both shapes.
+    """
+    co_client = CloudOrchestratorClient(config)
+    offboard_response = co_client.offboard_customer(offboard_payload)
+    executions = offboard_response.get("executions") or []
+    execution_arns = [
+        execution.get("execution_arn") for execution in executions if execution.get("execution_arn")
+    ]
+    single_execution_arn = offboard_response.get("execution_arn")
+    if single_execution_arn:
+        execution_arns.append(single_execution_arn)
+    return execution_arns
