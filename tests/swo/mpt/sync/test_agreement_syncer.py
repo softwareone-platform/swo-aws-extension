@@ -31,6 +31,25 @@ def test_agreement_syncer_sync_success(
     mock_sync_responsibility_transfer_id_method.assert_called_once_with(agreement, "rt-8lr3q6sn")
 
 
+def test_agreement_syncer_runs_roles_sync(
+    agreement,
+    mock_get_available_transfer_for_account,
+    mock_sync_responsibility_transfer_id_method,
+    mock_awsclient,
+    mock_get_linked_accounts_with_usage,
+    mock_agreement_roles_syncer,
+    responsibility_transfer_factory,
+    mpt_client,
+    syncer,
+):
+    mock_get_available_transfer_for_account.return_value = responsibility_transfer_factory()
+
+    syncer.process(agreement)  # act
+
+    mock_agreement_roles_syncer.assert_called_once_with(mpt_client, dry_run=False)
+    mock_agreement_roles_syncer.return_value.process.assert_called_once_with(agreement)
+
+
 @pytest.mark.parametrize(
     ("factory_kwargs", "expected_msg"),
     [

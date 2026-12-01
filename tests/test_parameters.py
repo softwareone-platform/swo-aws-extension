@@ -170,6 +170,27 @@ def test_get_crm_migration_ticket_id_not_set():
     assert result is None
 
 
+def test_get_crm_roles_sync_ticket_id(order_factory, fulfillment_parameters_factory):
+    expected_ticket_id = "CS0001234"
+    order = order_factory(
+        fulfillment_parameters=fulfillment_parameters_factory(
+            crm_roles_sync_ticket_id=expected_ticket_id
+        )
+    )
+
+    result = parameters.get_crm_roles_sync_ticket_id(order)
+
+    assert result == expected_ticket_id
+
+
+def test_get_crm_roles_sync_ticket_id_not_set():
+    source = {"parameters": {"fulfillment": []}}
+
+    result = parameters.get_crm_roles_sync_ticket_id(source)
+
+    assert result is None
+
+
 def test_set_crm_migration_ticket_id(order_factory, fulfillment_parameters_factory):
     order = order_factory(
         fulfillment_parameters=fulfillment_parameters_factory(crm_migration_ticket_id="")

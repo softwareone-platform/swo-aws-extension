@@ -25,6 +25,7 @@ from swo_aws_extension.parameters import (
 )
 from swo_aws_extension.swo.crm_service.client import ServiceRequest, get_service_client
 from swo_aws_extension.swo.crm_service.errors import CRMError
+from swo_aws_extension.swo.mpt.sync.agreement_roles_syncer import AgreementRolesSyncer
 from swo_aws_extension.swo.mpt.sync.agreement_subscription_syncer import (
     AgreementSubscriptionsSyncer,
 )
@@ -211,6 +212,7 @@ class AgreementSyncer(AgreementProcessor):  # noqa: WPS214
         self.sync_responsibility_transfer_id(agreement, available_transfer["Id"])
 
         AgreementSubscriptionsSyncer(self.mpt_client, dry_run=self.dry_run).process(agreement)
+        AgreementRolesSyncer(self.mpt_client, dry_run=self.dry_run).process(agreement)
 
         logger.info("End - Sync completed")
 
@@ -300,7 +302,7 @@ def synchronize_agreements(
     product_ids = set(product_ids)
     select = (
         "&select=parameters,subscriptions.parameters"
-        ",subscriptions,authorization.externalIds.operations"
+        ",subscriptions,authorization.externalIds.operations,buyer,seller"
     )
     if agreement_ids:
         rql_query = (

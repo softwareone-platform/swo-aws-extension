@@ -66,7 +66,12 @@ The runtime is organised as a pipeline-driven fulfilment flow:
    subscription per linked AWS account with usage: it creates the missing
    subscriptions from Cost Explorer usage, starts an inactivity countdown on
    accounts without usage and terminates the subscription when the countdown
-   expires.
+   expires. It also checks the customer roles of each agreement in Cloud
+   Orchestrator and keeps `customerRolesDeployed` up to date. When the roles
+   are removed, or a PLES customer never deployed them, it creates the MCoE
+   roles ticket in ServiceNow, stores its ID in `crmRolesSyncTicketId` and
+   emails the technical contact of PLES customers. No new ticket is created
+   while the stored one is open.
 
 ## Major components
 
