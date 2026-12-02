@@ -3,6 +3,7 @@ from mpt_api_client.exceptions import MPTError
 from swo_aws_extension.constants import (
     CustomerRolesDeployed,
     FulfillmentParametersEnum,
+    MigrationOrderEnum,
     SupportTypesEnum,
 )
 from swo_aws_extension.swo.cloud_orchestrator.errors import CloudOrchestratorError
@@ -208,12 +209,13 @@ def test_roles_removed_with_resolved_ticket_creates_new_ticket(
     )
 
 
-def test_roles_deployed_again_only_updates_parameter(
+def test_roles_deployed_again_starts_onboarding(
     roles_agreement_factory,
     fulfillment_update_factory,
     mock_cloud_orchestrator_client,
     mock_roles_crm_client,
     mock_roles_update_agreement,
+    mock_roles_onboard_syncer,
     mpt_client,
     roles_syncer,
 ):
@@ -222,6 +224,7 @@ def test_roles_deployed_again_only_updates_parameter(
 
     roles_syncer.process(agreement)  # act
 
+    mock_roles_onboard_syncer.start.assert_called_once_with(agreement)
     mock_roles_update_agreement.assert_called_once_with(
         mpt_client,
         agreement["id"],
@@ -230,6 +233,49 @@ def test_roles_deployed_again_only_updates_parameter(
         ),
     )
     mock_roles_crm_client.create_service_request.assert_not_called()
+
+
+def test_migrated_roles_deployed_again_without_ticket_skips_onboarding(
+    roles_agreement_factory,
+    fulfillment_update_factory,
+    mock_cloud_orchestrator_client,
+    mock_roles_update_agreement,
+    mock_roles_onboard_syncer,
+    mpt_client,
+    roles_syncer,
+):
+    agreement = roles_agreement_factory(
+        roles_deployed=CustomerRolesDeployed.NO_DEPLOYED.value,
+        migration=MigrationOrderEnum.YES.value,
+    )
+    mock_cloud_orchestrator_client.get_bootstrap_role_status.return_value = {"deployed": True}
+
+    roles_syncer.process(agreement)  # act
+
+    mock_roles_onboard_syncer.start.assert_not_called()
+    mock_roles_update_agreement.assert_called_once_with(
+        mpt_client,
+        agreement["id"],
+        parameters=fulfillment_update_factory(
+            FulfillmentParametersEnum.CUSTOMER_ROLES_DEPLOYED, CustomerRolesDeployed.YES
+        ),
+    )
+
+
+def test_onboard_start_error_keeps_stored_roles_deployed(
+    roles_agreement_factory,
+    mock_cloud_orchestrator_client,
+    mock_roles_update_agreement,
+    mock_roles_onboard_syncer,
+    roles_syncer,
+):
+    agreement = roles_agreement_factory(roles_deployed=CustomerRolesDeployed.NO_DEPLOYED.value)
+    mock_cloud_orchestrator_client.get_bootstrap_role_status.return_value = {"deployed": True}
+    mock_roles_onboard_syncer.start.return_value = False
+
+    roles_syncer.process(agreement)  # act
+
+    mock_roles_update_agreement.assert_not_called()
 
 
 def test_roles_still_deployed_does_nothing(

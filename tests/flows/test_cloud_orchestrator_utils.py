@@ -8,6 +8,7 @@ from swo_aws_extension.constants import (
 )
 from swo_aws_extension.flows.cloud_orchestrator_utils import (
     check_onboard_status,
+    get_agreement_onboard_request,
     get_feature_version_onboard_request,
     onboard,
     upgrade,
@@ -134,6 +135,30 @@ def test_onboard_request_customer_name(order_factory, order_parameters_factory, 
     assert result["master_payer_id"] == "123456789012"
     assert result["support_type"] == SupportTypesEnum.PARTNER_LED_SUPPORT.value
     assert result["onboarding_type"] == CLOUD_ORCHESTRATOR_ONBOARDING_TYPE
+
+
+def test_agreement_onboard_request(agreement_factory, order_parameters_factory):
+    master_payer_id = "123456789012"
+    pma_account_id = "651706759263"
+    agreement = agreement_factory(
+        ordering_parameters=order_parameters_factory(
+            support_type=SupportTypesEnum.AWS_RESOLD_SUPPORT.value
+        ),
+        vendor_id=master_payer_id,
+        pma_account_id=pma_account_id,
+    )
+    expected_result = {
+        "customer": "A buyer",
+        "scu": "US-SCU-111111",
+        "pma": pma_account_id,
+        "master_payer_id": master_payer_id,
+        "support_type": SupportTypesEnum.AWS_RESOLD_SUPPORT.value,
+        "onboarding_type": CLOUD_ORCHESTRATOR_ONBOARDING_TYPE,
+    }
+
+    result = get_agreement_onboard_request(agreement)
+
+    assert result == expected_result
 
 
 def test_onboard_request_customer_scu(order_factory, order_parameters_factory):

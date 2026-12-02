@@ -126,6 +126,7 @@ class FulfillmentParametersEnum(StrEnum):
     CRM_NEW_ACCOUNT_TICKET_ID = "crmNewAccountTicketId"
     CRM_CUSTOMER_ROLE_TICKET_ID = "crmCustomerRoleTicketId"
     CRM_ROLES_SYNC_TICKET_ID = "crmRolesSyncTicketId"
+    ROLES_SYNC_ONBOARD_STATUS = "rolesSyncOnboardStatus"
     CUSTOMER_ROLES_DEPLOYED = "customerRolesDeployed"
     BILLING_GROUP_ARN = "billingGroupArn"
     RELATIONSHIP_ID = "relationshipId"

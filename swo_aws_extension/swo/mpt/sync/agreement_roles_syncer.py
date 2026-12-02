@@ -23,6 +23,10 @@ from swo_aws_extension.swo.cloud_orchestrator.client import CloudOrchestratorCli
 from swo_aws_extension.swo.cloud_orchestrator.errors import CloudOrchestratorError
 from swo_aws_extension.swo.crm_service.client import get_service_client
 from swo_aws_extension.swo.crm_service.errors import CRMError
+from swo_aws_extension.swo.mpt.sync.agreement_onboard_syncer import (
+    AgreementOnboardSyncer,
+    is_onboard_needed,
+)
 from swo_aws_extension.swo.mpt.sync.base import AgreementProcessor, AgreementType
 from swo_aws_extension.swo.mpt.sync.roles_removed_ticket import build_email_body, create_ticket
 from swo_aws_extension.swo.notifications.email import EmailNotificationManager
@@ -46,6 +50,7 @@ class AgreementRolesSyncer(AgreementProcessor):
     def __init__(self, mpt_client: MPTClient, *, dry_run: bool):
         self.mpt_client = mpt_client
         self.dry_run = dry_run
+        self._onboard_syncer = AgreementOnboardSyncer(mpt_client, dry_run=dry_run)
 
     @override
     def _process(self, agreement: AgreementType) -> None:
@@ -75,6 +80,10 @@ class AgreementRolesSyncer(AgreementProcessor):
             )
             return
         if create_new_ticket and not self._create_ticket(agreement, config):
+            return
+        if is_onboard_needed(agreement, stored_roles_deployed, roles_deployed) and (
+            not self._onboard_syncer.start(agreement)
+        ):
             return
 
         if stored_roles_deployed != roles_deployed:

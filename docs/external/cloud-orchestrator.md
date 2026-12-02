@@ -33,7 +33,7 @@ The `client_secret` is not stored in environment variables — it is retrieved a
 | Operation | Method | Endpoint | Description |
 | --- | --- | --- | --- |
 | Check Bootstrap Role | `GET` | `/api/v1/bootstrap-role/check?target_account_id={id}` | Returns `{"deployed": true/false, ...}` for the target AWS account; used by the order flow and by the daily agreement sync, which checks every active agreement with its master payer id |
-| Onboard Customer | `POST` | `/api/v1/marketplace/onboard` | Triggers onboarding and returns `{"execution_arn": "..."}` |
+| Onboard Customer | `POST` | `/api/v1/marketplace/onboard` | Triggers onboarding and returns `{"execution_arn": "..."}`; used by the order flow and by the daily agreement sync when the customer roles are deployed again |
 | Upgrade Customer | `POST` | `/api/v1/marketplace/upgrade` | Upgrades an account already onboarded and returns `{"executions": [{"execution_arn": "...", "deployment_id": "..."}, ...]}`, one execution per deployment of the account; used by the migration sync job |
 | Get Deployment Status | `GET` | `/api/v1/deployments/execution-arn/{execution_arn}` | Returns `{"status": "succeeded/failed/running"}` |
 
@@ -58,6 +58,8 @@ Unlike onboard, the upgrade returns one execution per deployment of the account:
 ```
 
 The extension stores every `execution_arn` comma-separated in the single `executionArn` fulfillment parameter of the agreement and polls each ARN with Get Deployment Status on every run: the upgrade is complete once all the executions succeeded, the row fails when any execution failed, and the row is checked again while any execution is pending. A single ARN stored by an earlier version is read as a one-item list. When the ARNs cannot be stored in the agreement, the row error lists them and asks an operator to store them in `executionArn` before the next run. When the agreement has no ARNs, the job always launches a new upgrade, whatever the row error says.
+
+The daily agreement sync onboards an agreement again when its customer roles are deployed again: the stored `customerRolesDeployed` is `no` and Check Bootstrap Role returns `deployed: true`. A migrated agreement is only onboarded when it has a stored `crmRolesSyncTicketId`. The payload is built from the agreement: the buyer name and SCU, the PMA from the authorization, the master payer id from the agreement vendor id, the support type and `FullCMS`. The sync stores the returned ARN in `executionArn` and `pending` in the `rolesSyncOnboardStatus` fulfillment parameter. On later daily runs it polls Get Deployment Status while `rolesSyncOnboardStatus` is `pending` or `running` and stores each new status; a `failed` status sends one Teams error. When the onboarding cannot be started, `customerRolesDeployed` is not updated, so the next run tries again. When the ARN cannot be stored, the Teams error keeps the ARN so an operator can store it in `executionArn` and set `rolesSyncOnboardStatus` to `pending` before the next run. When the status cannot be read, the stored status is kept and the next run checks again. In dry run no onboarding is started and no status is stored.
 
 While the upgrade API is in development, the extension logs the upgrade request payload and the response status and body at INFO.
 

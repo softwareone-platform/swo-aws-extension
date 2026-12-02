@@ -3,8 +3,14 @@ import datetime as dt
 import pytest
 
 from swo_aws_extension.aws.client import AWSClient
-from swo_aws_extension.constants import CustomerRolesDeployed, ParamPhasesEnum, SupportTypesEnum
+from swo_aws_extension.constants import (
+    CustomerRolesDeployed,
+    MigrationOrderEnum,
+    ParamPhasesEnum,
+    SupportTypesEnum,
+)
 from swo_aws_extension.swo.crm_service.client import CRMServiceClient
+from swo_aws_extension.swo.mpt.sync.agreement_onboard_syncer import AgreementOnboardSyncer
 from swo_aws_extension.swo.mpt.sync.agreement_roles_syncer import AgreementRolesSyncer
 from swo_aws_extension.swo.mpt.sync.agreement_subscription_syncer import (
     AgreementSubscriptionsSyncer,
@@ -17,6 +23,7 @@ _SUB_SYNCER_MOD = "swo_aws_extension.swo.mpt.sync.agreement_subscription_syncer"
 _TRANSFERS_MOD = "swo_aws_extension.swo.mpt.sync.responsibility_transfers"
 _ROLES_SYNCER_MOD = "swo_aws_extension.swo.mpt.sync.agreement_roles_syncer"
 _ROLES_TICKET_MOD = "swo_aws_extension.swo.mpt.sync.roles_removed_ticket"
+_ONBOARD_SYNCER_MOD = "swo_aws_extension.swo.mpt.sync.agreement_onboard_syncer"
 
 
 @pytest.fixture
@@ -211,6 +218,16 @@ def mock_agreement_roles_syncer(mocker):
     return mocker.patch(f"{_SYNCER_MOD}.AgreementRolesSyncer", autospec=True)
 
 
+@pytest.fixture(autouse=True)
+def mock_agreement_onboard_syncer(mocker):
+    return mocker.patch(f"{_SYNCER_MOD}.AgreementOnboardSyncer", autospec=True)
+
+
+@pytest.fixture(autouse=True)
+def mock_roles_onboard_syncer(mocker):
+    return mocker.patch(f"{_ROLES_SYNCER_MOD}.AgreementOnboardSyncer", autospec=True).return_value
+
+
 @pytest.fixture
 def roles_syncer(mpt_client):
     return AgreementRolesSyncer(mpt_client, dry_run=False)
@@ -263,20 +280,71 @@ def roles_agreement_factory(
         support_type=SupportTypesEnum.AWS_RESOLD_SUPPORT.value,
         contact=None,
         mpa_id="651706759263",
+        migration=MigrationOrderEnum.NO_MIGRATION.value,
+        execution_arn="",
+        onboard_status="",
     ):
         return agreement_factory(
             fulfillment_parameters=fulfillment_parameters_factory(
                 customer_roles_deployed=roles_deployed,
                 crm_customer_role_ticket_id=order_ticket_id,
                 crm_roles_sync_ticket_id=ticket_id,
+                execution_arn=execution_arn,
+                roles_sync_onboard_status=onboard_status,
             ),
             ordering_parameters=order_parameters_factory(
-                support_type=support_type, contact=contact
+                support_type=support_type, contact=contact, migration=migration
             ),
             vendor_id=mpa_id,
         )
 
     return factory
+
+
+@pytest.fixture
+def onboard_syncer(mpt_client):
+    return AgreementOnboardSyncer(mpt_client, dry_run=False)
+
+
+@pytest.fixture
+def onboard_syncer_dry_run(mpt_client):
+    return AgreementOnboardSyncer(mpt_client, dry_run=True)
+
+
+@pytest.fixture
+def mock_onboard(mocker):
+    return mocker.patch(f"{_ONBOARD_SYNCER_MOD}.onboard", autospec=True)
+
+
+@pytest.fixture
+def mock_onboard_co_client(mocker):
+    return mocker.patch(
+        f"{_ONBOARD_SYNCER_MOD}.CloudOrchestratorClient", autospec=True
+    ).return_value
+
+
+@pytest.fixture
+def mock_onboard_update_agreement(mocker):
+    return mocker.patch(f"{_ONBOARD_SYNCER_MOD}.update_agreement", autospec=True)
+
+
+@pytest.fixture
+def mock_onboard_send_exception(mocker):
+    return mocker.patch(
+        f"{_ONBOARD_SYNCER_MOD}.TeamsNotificationManager.send_exception",
+        autospec=True,
+    )
+
+
+@pytest.fixture
+def execution_arn():
+    return "arn:aws:states:eu-west-1:123456789012:execution:deployment-1:execution-1"
+
+
+@pytest.fixture
+def onboard_notification_title(roles_agreement_factory):
+    agreement_id = roles_agreement_factory()["id"]
+    return f"{agreement_id} - Synchronize services onboarding"
 
 
 @pytest.fixture

@@ -50,6 +50,25 @@ def test_agreement_syncer_runs_roles_sync(
     mock_agreement_roles_syncer.return_value.process.assert_called_once_with(agreement)
 
 
+def test_agreement_syncer_runs_onboard_status_sync(
+    agreement,
+    mock_get_available_transfer_for_account,
+    mock_sync_responsibility_transfer_id_method,
+    mock_awsclient,
+    mock_get_linked_accounts_with_usage,
+    mock_agreement_onboard_syncer,
+    responsibility_transfer_factory,
+    mpt_client,
+    syncer,
+):
+    mock_get_available_transfer_for_account.return_value = responsibility_transfer_factory()
+
+    syncer.process(agreement)  # act
+
+    mock_agreement_onboard_syncer.assert_called_once_with(mpt_client, dry_run=False)
+    mock_agreement_onboard_syncer.return_value.process.assert_called_once_with(agreement)
+
+
 @pytest.mark.parametrize(
     ("factory_kwargs", "expected_msg"),
     [

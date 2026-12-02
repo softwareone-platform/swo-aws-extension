@@ -25,6 +25,7 @@ from swo_aws_extension.parameters import (
 )
 from swo_aws_extension.swo.crm_service.client import ServiceRequest, get_service_client
 from swo_aws_extension.swo.crm_service.errors import CRMError
+from swo_aws_extension.swo.mpt.sync.agreement_onboard_syncer import AgreementOnboardSyncer
 from swo_aws_extension.swo.mpt.sync.agreement_roles_syncer import AgreementRolesSyncer
 from swo_aws_extension.swo.mpt.sync.agreement_subscription_syncer import (
     AgreementSubscriptionsSyncer,
@@ -213,6 +214,7 @@ class AgreementSyncer(AgreementProcessor):  # noqa: WPS214
 
         AgreementSubscriptionsSyncer(self.mpt_client, dry_run=self.dry_run).process(agreement)
         AgreementRolesSyncer(self.mpt_client, dry_run=self.dry_run).process(agreement)
+        AgreementOnboardSyncer(self.mpt_client, dry_run=self.dry_run).process(agreement)
 
         logger.info("End - Sync completed")
 
