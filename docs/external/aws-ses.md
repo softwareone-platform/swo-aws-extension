@@ -26,6 +26,8 @@ The `EXT_AWS_SES_CREDENTIALS` value is split on `:` at runtime: the first segmen
 
 `EmailNotificationManager.send_email()` returns `True` on success and `False` on failure. When `EXT_EMAIL_NOTIFICATIONS_ENABLED` is `0`, it returns `False` immediately without making any API call.
 
+The daily agreement sync uses it to email the technical contact of a PLES (`PartnerLedSupport`) customer whose roles are not deployed (template `ROLES_NOT_DEPLOYED_TEMPLATE`). The email is sent once, when the customer roles ticket is created, to the email of the agreement `contact` parameter. When the contact has no email, the email is skipped and logged.
+
 ## Code Reference
 
 Client: [`swo_aws_extension/swo/notifications/email.py`](../../swo_aws_extension/swo/notifications/email.py)

@@ -199,6 +199,15 @@ def get_crm_customer_role_ticket_id(source: dict[str, Any]) -> str | None:
     return fulfillment_param.get("value", None)
 
 
+def get_crm_roles_sync_ticket_id(source: dict[str, Any]) -> str | None:
+    """Get the roles sync ticket ID from the fulfillment parameter or None if it is not set."""
+    fulfillment_param = get_fulfillment_parameter(
+        FulfillmentParametersEnum.CRM_ROLES_SYNC_TICKET_ID,
+        source,
+    )
+    return fulfillment_param.get("value", None)
+
+
 def get_technical_contact_info(source: dict[str, Any]) -> dict:
     """Get the technical contact information from the purchase context."""
     ordering_param = get_ordering_parameter(
