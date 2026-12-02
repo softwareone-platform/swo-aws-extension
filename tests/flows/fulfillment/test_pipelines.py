@@ -151,9 +151,13 @@ def test_terminate_steps():
     expected_step_classes = [
         "SetupContext",
         "ValidateTerminationOrder",
-        "TerminateResponsibilityTransferStep",
+        "ProcessFixedCommitment",
+        "ProcessNoticePeriod",
         "CRMTicketTerminateOrder",
         "WaitTerminateResponsibilityTransferStep",
+        "OffboardCustomer",
+        "DeletePartnerCentralRelationship",
+        "DeleteBillingGroup",
         "CompleteTerminationOrder",
     ]
 

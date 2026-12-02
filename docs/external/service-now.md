@@ -6,6 +6,11 @@ The migration sync job also creates a ticket outside the order flow: once the bi
 
 The daily agreement sync creates the customer roles ticket for the MCoE team (template `ROLES_REMOVED_TEMPLATE`, correlated with the agreement id) when the roles of an agreement are removed, or when a PLES (`PartnerLedSupport`) customer has never deployed them. The ticket id is stored in the `crmRolesSyncTicketId` fulfillment parameter of the agreement, separate from the `crmCustomerRoleTicketId` ticket of the order flow. Before creating a ticket for removed roles, the job reads the stored ticket and only creates a new one when it is `Resolved`. When the stored ticket cannot be read, the error is logged and `customerRolesDeployed` is not updated, so the next daily run checks again. A PLES customer who has never deployed the roles only gets a ticket when none is stored. When the ticket cannot be created, `customerRolesDeployed` is not updated, so the next daily run tries again. When the ticket is created but its id cannot be stored, the email is not sent and the Teams error keeps the ticket id so an operator can store it in `crmRolesSyncTicketId` before the next run, which would otherwise create a second ticket. In dry run no ticket is created.
 
+Termination orders create two tickets:
+
+- The COB termination ticket (template `ORDER_TERMINATION_TEMPLATE`) after the extension schedules the end of the billing transfer. It states the termination scenario, whether this order requested the withdrawal, the agreement and the billing transfer end date. Its id is stored in `crmTerminateOrderTicketId`, which the agreement sync also uses. The order saves the id as soon as ServiceNow returns it, before it moves to the next phase. The order does not create a second ticket when the parameter already holds one. When the ticket ID cannot be stored, the error log and the Teams notification keep the ticket ID, so an operator can store it in `crmTerminateOrderTicketId` before the next run, which would otherwise create a second ticket. When ServiceNow returns no ticket ID, the order stops with a Teams notification and tries again on the next run. The title, the service type and the sub service are configurable, see [Configuration](#configuration).
+- The commitment removal ticket for the MCoE team (template `COMMITMENT_REMOVAL_TEMPLATE`) when the customer has an active fixed commitment handshake. Its id is stored in `crmCommitmentTicketId` as soon as ServiceNow returns it, and the order checks it before it creates the ticket. The order waits until the commitment is no longer active, then schedules the end of the billing transfer. An order without the `crmCommitmentTicketId` parameter stops before it creates the ticket, because it cannot store the id. When ServiceNow returns no ticket ID, the order stops with a Teams notification. When the ticket ID cannot be stored, the error log and the Teams notification keep the ticket ID, so an operator can store it in `crmCommitmentTicketId` before the next run, which would otherwise create a second ticket.
+
 ## Authentication
 
 OAuth 2.0 Client Credentials. Every request carries a `Bearer` token, an `x-api-version` header, and an `x-correlation-id` header set to the MPT order ID.
@@ -31,6 +36,9 @@ The `OAuthSessionClient` base class in [`swo_aws_extension/swo/base_client.py`](
 | `EXT_CRM_CLIENT_ID` | OAuth client ID |
 | `EXT_CRM_CLIENT_SECRET` | OAuth client secret |
 | `EXT_CRM_AUDIENCE` | Token audience parameter |
+| `EXT_CRM_COB_TICKET_TITLE` | Optional title of the COB termination ticket. Default: `AWS - Action Required : Agreement Termination` |
+| `EXT_CRM_COB_SERVICE_TYPE` | Optional service type of the COB termination ticket. Default: the service type of the other tickets |
+| `EXT_CRM_COB_SUB_SERVICE` | Optional sub service of the COB termination ticket. Default: the sub service of the other tickets |
 
 ## Operations
 

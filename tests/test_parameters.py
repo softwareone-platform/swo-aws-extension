@@ -240,3 +240,66 @@ def test_get_pls_charge_percentage_not_set():
     result = parameters.get_pls_charge_percentage(source)
 
     assert result is None
+
+
+@pytest.mark.parametrize(
+    ("fulfillment_parameters", "expected"),
+    [
+        ([{"externalId": "crmCommitmentTicketId", "value": ""}], True),
+        ([], False),
+    ],
+)
+def test_has_fulfillment_parameter(fulfillment_parameters, expected):
+    source = {"parameters": {"fulfillment": fulfillment_parameters}}
+
+    result = parameters.has_fulfillment_parameter(source, "crmCommitmentTicketId")
+
+    assert result is expected
+
+
+def test_set_crm_commitment_ticket_id(order_factory, fulfillment_parameters_factory):
+    order = order_factory(fulfillment_parameters=fulfillment_parameters_factory())
+
+    result = parameters.set_crm_commitment_ticket_id(order, "CS0001")
+
+    assert parameters.get_crm_commitment_ticket_id(result) == "CS0001"
+
+
+def test_set_offboard_execution_arn(order_factory, fulfillment_parameters_factory):
+    order = order_factory(fulfillment_parameters=fulfillment_parameters_factory())
+
+    result = parameters.set_offboard_execution_arn(order, "arn:1,arn:2")
+
+    assert parameters.get_offboard_execution_arn(result) == "arn:1,arn:2"
+
+
+@pytest.mark.parametrize(
+    ("relationship_end_date", "expected"),
+    [
+        ("2026-10-31T23:59:59.999000+00:00", "2026-10-31 23:59:59.999"),
+        ("", ""),
+    ],
+)
+def test_get_formatted_relationship_end_date(
+    order_factory, fulfillment_parameters_factory, relationship_end_date, expected
+):
+    order = order_factory(
+        fulfillment_parameters=fulfillment_parameters_factory(
+            relationship_end_date=relationship_end_date
+        )
+    )
+
+    result = parameters.get_formatted_relationship_end_date(order)
+
+    assert result == expected
+
+
+def test_set_termination_phase(order_factory, fulfillment_parameters_factory):
+    order = order_factory(fulfillment_parameters=fulfillment_parameters_factory(phase="completed"))
+
+    result = parameters.set_termination_phase(order, "offboardCustomer")
+
+    assert (parameters.get_termination_phase(result), parameters.get_phase(result)) == (
+        "offboardCustomer",
+        "completed",
+    )

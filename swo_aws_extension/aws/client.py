@@ -6,12 +6,13 @@ from enum import StrEnum
 
 import boto3
 import requests
+from botocore import exceptions as boto_exceptions
 from botocore.config import Config as BotoConfig
 
 from swo_aws_extension.aws.errors import (
     AWSError,
     IneligibleForBillingTransferError,
-    InvalidDateInTerminateResponsibilityError,
+    TerminateResponsibilityTransferError,
     wrap_boto3_error,
 )
 from swo_aws_extension.config import Config
@@ -108,20 +109,20 @@ class AWSClient:
     def terminate_responsibility_transfer(
         self, transfer_id: str, end_timestamp: dt.datetime
     ) -> dict:
-        """Terminates a responsibility transfer."""
+        """Terminate the transfer_id at the end_timestamp."""
         client = self._get_organization_client()
         try:
             return client.terminate_responsibility_transfer(
                 Id=transfer_id, EndTimestamp=end_timestamp
             )
-        except client.exceptions.InvalidInputException as exception:
-            reason = exception.response.get("Reason", "")
-            message = exception.response.get("Message", "")
-            if reason == "INVALID_END_DATE":
-                raise InvalidDateInTerminateResponsibilityError(
-                    message, end_timestamp
-                ) from exception
-            raise
+        except boto_exceptions.ClientError as exception:
+            response = exception.response or {}
+            error = response.get("Error", {})
+            raise TerminateResponsibilityTransferError(
+                code=error.get("Code", ""),
+                reason=response.get("Reason") or error.get("Reason", ""),
+                message=error.get("Message") or response.get("Message", ""),
+            ) from exception
 
     @wrap_boto3_error
     def invite_organization_to_transfer_billing(
@@ -275,6 +276,22 @@ class AWSClient:
         )
 
     @wrap_boto3_error
+    def delete_billing_group(self, billing_group_arn: str) -> bool:
+        """Delete the billing group of the billing_group_arn and return whether it existed."""
+        # Billing Conductor has no not found error for the delete. A list call first keeps a
+        # repeated call from failing.
+        billing_conductor_client = self._get_billing_conductor_client()
+        billing_groups = get_paged_response(
+            billing_conductor_client.list_billing_groups,
+            "BillingGroups",
+            {"Filters": {"Arns": [billing_group_arn]}},
+        )
+        if not billing_groups:
+            return False
+        billing_conductor_client.delete_billing_group(Arn=billing_group_arn)
+        return True
+
+    @wrap_boto3_error
     def get_program_management_id_by_account(self, account_id) -> str:
         """Get Program Management Account Identifier by account ID."""
         partner_central_client = self._get_partner_central_client()
@@ -316,6 +333,24 @@ class AWSClient:
         if requested_support_plan:
             request["requestedSupportPlan"] = requested_support_plan
         return partner_central_client.create_relationship(**request)
+
+    @wrap_boto3_error
+    def delete_relationship_in_partner_central(
+        self, pma_identifier: str, relationship_id: str
+    ) -> bool:
+        """Delete the relationship_id of the pma_identifier and return whether it existed."""
+        # The relationship_id as client token keeps a repeated call idempotent.
+        partner_central_client = self._get_partner_central_client()
+        try:
+            partner_central_client.delete_relationship(
+                catalog="AWS",
+                identifier=relationship_id,
+                programManagementAccountIdentifier=pma_identifier,
+                clientToken=relationship_id,
+            )
+        except partner_central_client.exceptions.ResourceNotFoundException:
+            return False
+        return True
 
     @wrap_boto3_error
     def create_channel_handshake(

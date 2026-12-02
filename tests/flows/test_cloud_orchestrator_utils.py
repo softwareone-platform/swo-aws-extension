@@ -9,12 +9,15 @@ from swo_aws_extension.constants import (
 from swo_aws_extension.flows.cloud_orchestrator_utils import (
     check_onboard_status,
     get_feature_version_onboard_request,
+    get_offboard_request,
+    offboard,
     onboard,
     upgrade,
 )
 from swo_aws_extension.flows.order import PurchaseContext
 from swo_aws_extension.swo.cloud_orchestrator.client import CloudOrchestratorClient
 from swo_aws_extension.swo.cloud_orchestrator.errors import (
+    CloudOrchestratorError,
     CloudOrchestratorMissingExecutionArnError,
 )
 
@@ -281,3 +284,44 @@ def test_check_onboard_status_empty_status(mocker, config, order_factory):
 
     assert not result
     co_client_mock.get_deployment_status.assert_called_once_with("arn:test")
+
+
+def test_offboard_request_has_onboard_shape(order_factory):
+    context = PurchaseContext.from_order_data(order_factory())
+
+    result = get_offboard_request(context)
+
+    assert result == get_feature_version_onboard_request(context)
+
+
+@pytest.mark.parametrize(
+    ("offboard_response", "expected"),
+    [
+        ({"execution_arn": FIRST_EXECUTION_ARN}, [FIRST_EXECUTION_ARN]),
+        (
+            {"executions": [{"execution_arn": FIRST_EXECUTION_ARN}, {"deployment_id": "d-1"}]},
+            [FIRST_EXECUTION_ARN],
+        ),
+        ({"executions": "not a list"}, []),
+        ({"executions": ["not an object"]}, []),
+        ({}, []),
+    ],
+)
+def test_offboard_returns_execution_arns(mocker, config, offboard_response, expected):
+    co_client_mock = mocker.MagicMock(spec=CloudOrchestratorClient)
+    co_client_mock.offboard_customer.return_value = offboard_response
+    mocker.patch(f"{MODULE}.CloudOrchestratorClient", return_value=co_client_mock)
+
+    result = offboard(config, {"payload": "data"})
+
+    assert result == expected
+
+
+@pytest.mark.parametrize("offboard_response", [["a list"], "text", None])
+def test_offboard_rejects_non_object_response(mocker, config, offboard_response):
+    co_client_mock = mocker.MagicMock(spec=CloudOrchestratorClient)
+    co_client_mock.offboard_customer.return_value = offboard_response
+    mocker.patch(f"{MODULE}.CloudOrchestratorClient", return_value=co_client_mock)
+
+    with pytest.raises(CloudOrchestratorError):
+        offboard(config, {"payload": "data"})

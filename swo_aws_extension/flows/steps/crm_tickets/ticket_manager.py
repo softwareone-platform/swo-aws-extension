@@ -1,7 +1,11 @@
 import logging
 
 from swo_aws_extension.config import Config
-from swo_aws_extension.constants import CRM_TICKET_RESOLVED_STATE
+from swo_aws_extension.constants import (
+    CRM_SERVICE_TYPE,
+    CRM_SUB_SERVICE,
+    CRM_TICKET_RESOLVED_STATE,
+)
 from swo_aws_extension.flows.order import PurchaseContext
 from swo_aws_extension.flows.steps.crm_tickets.templates.models import CRMTicketTemplate
 from swo_aws_extension.flows.steps.errors import UnexpectedStopError
@@ -15,10 +19,19 @@ logger = logging.getLogger(__name__)
 class TicketManager:
     """Ticket manager class."""
 
-    def __init__(self, config: Config, ticket_name: str, template: CRMTicketTemplate):
+    def __init__(
+        self,
+        config: Config,
+        ticket_name: str,
+        template: CRMTicketTemplate,
+        service_type: str = CRM_SERVICE_TYPE,
+        sub_service: str = CRM_SUB_SERVICE,
+    ):
         self.config = config
         self.ticket_name = ticket_name
         self.template = template
+        self.service_type = service_type
+        self.sub_service = sub_service
 
     def create_new_ticket(self, context, summary):
         """Create a new ticket.
@@ -35,6 +48,8 @@ class TicketManager:
             additional_info=self.template.additional_info,
             summary=summary,
             title=self.template.title,
+            service_type=self.service_type,
+            sub_service=self.sub_service,
         )
         try:
             response = crm_client.create_service_request(context.order_id, service_request)

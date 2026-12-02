@@ -12,6 +12,7 @@ from swo_aws_extension.constants import (
     OrderParametersEnum,
     ParamPhasesEnum,
 )
+from swo_aws_extension.utils import date_parser
 
 logger = logging.getLogger(__name__)
 
@@ -734,3 +735,73 @@ def set_crm_migration_ticket_id(order: dict[str, Any], ticket_id: str) -> dict[s
     )
     fulfillment_param["value"] = ticket_id
     return updated_order
+
+
+def has_fulfillment_parameter(source: dict[str, Any], param_external_id: str) -> bool:
+    """Check whether the source holds the fulfillment parameter of the param_external_id."""
+    return bool(get_fulfillment_parameter(param_external_id, source))
+
+
+def get_crm_commitment_ticket_id(source: dict[str, Any]) -> str | None:
+    """Get the CRM commitment removal ticket ID from the fulfillment parameter."""
+    fulfillment_param = get_fulfillment_parameter(
+        FulfillmentParametersEnum.CRM_COMMITMENT_TICKET_ID.value,
+        source,
+    )
+    return fulfillment_param.get("value", None)
+
+
+def set_crm_commitment_ticket_id(order: dict[str, Any], ticket_id: str) -> dict[str, Any]:
+    """Set the CRM commitment removal ticket ID on the fulfillment parameters."""
+    updated_order = copy.deepcopy(order)
+    fulfillment_param = get_fulfillment_parameter(
+        FulfillmentParametersEnum.CRM_COMMITMENT_TICKET_ID.value,
+        updated_order,
+    )
+    fulfillment_param["value"] = ticket_id
+    return updated_order
+
+
+def get_offboard_execution_arn(source: dict[str, Any]) -> str | None:
+    """Get the comma separated offboard execution ARNs from the fulfillment parameter."""
+    fulfillment_param = get_fulfillment_parameter(
+        FulfillmentParametersEnum.OFFBOARD_EXECUTION_ARN.value,
+        source,
+    )
+    return fulfillment_param.get("value", None)
+
+
+def set_offboard_execution_arn(order: dict[str, Any], execution_arns: str) -> dict[str, Any]:
+    """Set the comma separated offboard execution ARNs on the fulfillment parameters."""
+    updated_order = copy.deepcopy(order)
+    fulfillment_param = get_fulfillment_parameter(
+        FulfillmentParametersEnum.OFFBOARD_EXECUTION_ARN.value,
+        updated_order,
+    )
+    fulfillment_param["value"] = execution_arns
+    return updated_order
+
+
+def get_termination_phase(source: dict[str, Any]) -> str | None:
+    """Get the termination phase from the fulfillment parameter."""
+    fulfillment_param = get_fulfillment_parameter(
+        FulfillmentParametersEnum.TERMINATION_PHASE.value,
+        source,
+    )
+    return fulfillment_param.get("value", None)
+
+
+def set_termination_phase(order: dict[str, Any], phase: str) -> dict[str, Any]:
+    """Set the termination phase on the fulfillment parameters."""
+    updated_order = copy.deepcopy(order)
+    fulfillment_param = get_fulfillment_parameter(
+        FulfillmentParametersEnum.TERMINATION_PHASE.value,
+        updated_order,
+    )
+    fulfillment_param["value"] = phase
+    return updated_order
+
+
+def get_formatted_relationship_end_date(source: dict[str, Any]) -> str:
+    """Return the relationship end date of the source as UTC text, or empty when not set."""
+    return date_parser.to_str(get_relationship_end_date(source) or "")

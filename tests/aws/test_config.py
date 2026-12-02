@@ -2,7 +2,13 @@ import os
 
 import pytest
 
-from swo_aws_extension.config import DEFAULT_PLS_CHARGE_PERCENTAGE, Config, get_config
+from swo_aws_extension.config import (
+    DEFAULT_CRM_COB_TICKET_TITLE,
+    DEFAULT_PLS_CHARGE_PERCENTAGE,
+    Config,
+    get_config,
+)
+from swo_aws_extension.constants import CRM_SERVICE_TYPE, CRM_SUB_SERVICE
 
 
 def test_ccp_client_id(settings):
@@ -119,3 +125,37 @@ def test_pls_charge_percentage(settings):
     result = get_config()
 
     assert result.pls_charge_percentage == DEFAULT_PLS_CHARGE_PERCENTAGE
+
+
+def test_crm_cob_ticket_defaults(settings):
+    cob_keys = {"CRM_COB_TICKET_TITLE", "CRM_COB_SERVICE_TYPE", "CRM_COB_SUB_SERVICE"}
+    settings.EXTENSION_CONFIG = {
+        key: config_value
+        for key, config_value in settings.EXTENSION_CONFIG.items()
+        if key not in cob_keys
+    }
+
+    result = get_config()
+
+    assert (
+        result.crm_cob_ticket_title,
+        result.crm_cob_service_type,
+        result.crm_cob_sub_service,
+    ) == (DEFAULT_CRM_COB_TICKET_TITLE, CRM_SERVICE_TYPE, CRM_SUB_SERVICE)
+
+
+def test_crm_cob_ticket_configured(settings):
+    settings.EXTENSION_CONFIG = {
+        **settings.EXTENSION_CONFIG,
+        "CRM_COB_TICKET_TITLE": "COB title",
+        "CRM_COB_SERVICE_TYPE": "COB type",
+        "CRM_COB_SUB_SERVICE": "COB sub service",
+    }
+
+    result = get_config()
+
+    assert (
+        result.crm_cob_ticket_title,
+        result.crm_cob_service_type,
+        result.crm_cob_sub_service,
+    ) == ("COB title", "COB type", "COB sub service")

@@ -3,7 +3,10 @@ from pathlib import Path
 
 from django.conf import settings
 
+from swo_aws_extension.constants import CRM_SERVICE_TYPE, CRM_SUB_SERVICE
+
 DEFAULT_PLS_CHARGE_PERCENTAGE = 5.0
+DEFAULT_CRM_COB_TICKET_TITLE = "AWS - Action Required : Agreement Termination"
 
 
 class Config:
@@ -121,6 +124,21 @@ class Config:
     def crm_audience(self) -> str:
         """The audience for the CRM API."""
         return settings.EXTENSION_CONFIG["CRM_AUDIENCE"]
+
+    @property
+    def crm_cob_ticket_title(self) -> str:
+        """The title of the COB termination ticket, which ServiceNow MAY use for routing."""
+        return settings.EXTENSION_CONFIG.get("CRM_COB_TICKET_TITLE") or DEFAULT_CRM_COB_TICKET_TITLE
+
+    @property
+    def crm_cob_service_type(self) -> str:
+        """The ServiceNow service type of the COB termination ticket."""
+        return settings.EXTENSION_CONFIG.get("CRM_COB_SERVICE_TYPE") or CRM_SERVICE_TYPE
+
+    @property
+    def crm_cob_sub_service(self) -> str:
+        """The ServiceNow sub service of the COB termination ticket."""
+        return settings.EXTENSION_CONFIG.get("CRM_COB_SUB_SERVICE") or CRM_SUB_SERVICE
 
     @property
     def cco_api_base_url(self) -> str:

@@ -110,6 +110,14 @@ class CloudOrchestratorClient(requests.Session):
         return response.json()
 
     @wrap_http_error
+    def offboard_customer(self, offboard_payload: dict[str, Any]) -> dict:
+        """Trigger the offboarding of the customer of the offboard_payload."""
+        response = self.post(url="api/v1/marketplace/offboard", json=offboard_payload)
+        response.raise_for_status()
+
+        return response.json()
+
+    @wrap_http_error
     def get_deployment_status(self, execution_arn: str) -> dict:
         """Gets the deployment status for the given execution ARN."""
         response = self.get(url=f"api/v1/deployments/execution-arn/{quote(execution_arn, safe='')}")

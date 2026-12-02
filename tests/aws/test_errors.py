@@ -8,6 +8,7 @@ from swo_aws_extension.aws.errors import (
     AWSError,
     AWSHttpError,
     AWSOpenIdError,
+    TerminateResponsibilityTransferError,
     wrap_boto3_error,
     wrap_http_error,
 )
@@ -162,3 +163,92 @@ def test_wrap_boto3_error_unexpected_error(mocker):
         wrapped_func()
 
     assert "Unexpected error: Unexpected error" in str(error.value)
+
+
+@pytest.mark.parametrize(
+    ("reason", "expected"),
+    [
+        ("INVALID_END_DATE", True),
+        ("END_DATE_TOO_EARLY", False),
+    ],
+)
+def test_terminate_error_has_reason(reason, expected):
+    error = TerminateResponsibilityTransferError("InvalidInputException", reason, "message")
+
+    result = error.has_reason("INVALID_END_DATE")
+
+    assert result is expected
+
+
+@pytest.mark.parametrize(
+    ("code", "reason", "expected"),
+    [
+        ("InvalidInputException", "", True),
+        ("InvalidInputException", "OTHER_REASON", True),
+        ("InvalidInputException", "INVALID_END_DATE", False),
+        ("InvalidInputException", "END_DATE_NOT_END_OF_MONTH", False),
+        ("InvalidInputException", "END_DATE_TOO_EARLY", False),
+        ("InvalidInputException", "END_DATE_TOO_LATE", False),
+        ("AccessDeniedException", "", False),
+    ],
+)
+def test_terminate_error_is_generic_invalid_input(code, reason, expected):
+    error = TerminateResponsibilityTransferError(code, reason, "message")
+
+    result = error.is_generic_invalid_input()
+
+    assert result is expected
+
+
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [
+        ("ResponsibilityTransferAlreadyInStatusException", True),
+        ("InvalidResponsibilityTransferTransitionException", False),
+    ],
+)
+def test_terminate_error_is_already_in_status(code, expected):
+    error = TerminateResponsibilityTransferError(code, "", "message")
+
+    result = error.is_already_in_status()
+
+    assert result is expected
+
+
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [
+        ("InvalidResponsibilityTransferTransitionException", True),
+        ("ConstraintViolationException", False),
+    ],
+)
+def test_terminate_error_is_invalid_transition(code, expected):
+    error = TerminateResponsibilityTransferError(code, "", "message")
+
+    result = error.is_invalid_transition()
+
+    assert result is expected
+
+
+@pytest.mark.parametrize(
+    ("code", "reason", "expected"),
+    [
+        ("ConstraintViolationException", "TRANSFER_RESPONSIBILITY_UPDATE_NOT_ALLOWED", True),
+        ("ConstraintViolationException", "OTHER_REASON", False),
+        ("InvalidResponsibilityTransferTransitionException", "", False),
+    ],
+)
+def test_terminate_error_is_transfer_update_not_allowed(code, reason, expected):
+    error = TerminateResponsibilityTransferError(code, reason, "message")
+
+    result = error.is_transfer_update_not_allowed()
+
+    assert result is expected
+
+
+def test_terminate_error_message():
+    result = TerminateResponsibilityTransferError(
+        "InvalidInputException", "INVALID_END_DATE", "Bad"
+    )
+
+    assert str(result) == "InvalidInputException (INVALID_END_DATE): Bad"

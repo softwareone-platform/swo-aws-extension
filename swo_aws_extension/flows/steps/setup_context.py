@@ -1,3 +1,4 @@
+import datetime as dt
 import logging
 from typing import override
 
@@ -11,8 +12,10 @@ from swo_aws_extension.aws.client import AWSClient
 from swo_aws_extension.aws.errors import AWSError
 from swo_aws_extension.config import Config
 from swo_aws_extension.constants import (
+    FulfillmentParametersEnum,
     OrderProcessingTemplateEnum,
     PhasesEnum,
+    TerminationPhasesEnum,
 )
 from swo_aws_extension.flows.order import InitialAWSContext
 from swo_aws_extension.flows.order_utils import (
@@ -21,14 +24,35 @@ from swo_aws_extension.flows.order_utils import (
 )
 from swo_aws_extension.flows.steps.base import BasePhaseStep
 from swo_aws_extension.flows.steps.errors import ConfigurationStepError, UnexpectedStopError
+from swo_aws_extension.flows.termination_detection import load_active_handshakes
 from swo_aws_extension.parameters import (
     get_phase,
+    get_relationship_end_date,
+    get_termination_phase,
+    has_fulfillment_parameter,
     reset_ordering_parameters_error,
     set_fulfillment_parameter_value,
     set_phase,
+    set_termination_phase,
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _check_termination_phase_parameter(context: InitialAWSContext) -> None:
+    # Without the parameter the phase cannot be stored, and every step skips the order.
+    if not has_fulfillment_parameter(context.order, FulfillmentParametersEnum.TERMINATION_PHASE):
+        raise UnexpectedStopError(
+            "Termination phase parameter missing",
+            f"{context.order_id} - The order has no terminationPhase parameter. Run the"
+            f" termination parameters migration before the order starts the termination.",
+        )
+
+
+def _load_active_handshakes(context: InitialAWSContext) -> None:
+    # The termination detection runs only before the end date is stored.
+    if context.is_termination_order() and not get_relationship_end_date(context.order):
+        context.active_handshakes = load_active_handshakes(context, dt.datetime.now(dt.UTC))
 
 
 class SetupContext(BasePhaseStep):
@@ -47,6 +71,8 @@ class SetupContext(BasePhaseStep):
 
     @override
     def process(self, client: MPTClient, context: InitialAWSContext) -> None:
+        if context.is_termination_order():
+            _check_termination_phase_parameter(context)
         self._init_processing_template(client, context)
         self._init_parameter_default_values(client, context)
         context.order = reset_ordering_parameters_error(context.order)
@@ -74,10 +100,14 @@ class SetupContext(BasePhaseStep):
                 f"AWS credentials with error: {error!s}. Please verify that role "
                 f"{apn_role_name} is created",
             ) from error
+        _load_active_handshakes(context)
         logger.info("%s - Next - SetupContext completed successfully", context.order_id)
 
     @override
     def post_step(self, client: MPTClient, context: InitialAWSContext) -> None:
+        if context.is_termination_order():
+            self._init_termination_phase(client, context)
+            return
         phase = get_phase(context.order)
         if not phase:
             next_phase = (
@@ -89,6 +119,16 @@ class SetupContext(BasePhaseStep):
             context.order = update_order(
                 client, context.order_id, parameters=context.order["parameters"]
             )
+
+    def _init_termination_phase(self, client: MPTClient, context: InitialAWSContext) -> None:
+        if get_termination_phase(context.order):
+            return
+        context.order = set_termination_phase(
+            context.order, TerminationPhasesEnum.PROCESS_FIXED_COMMITMENT
+        )
+        context.order = update_order(
+            client, context.order_id, parameters=context.order["parameters"]
+        )
 
     def _init_processing_template(self, client: MPTClient, context: InitialAWSContext) -> None:
         template_name = ""

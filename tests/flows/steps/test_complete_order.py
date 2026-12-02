@@ -6,6 +6,7 @@ from swo_aws_extension.constants import (
     MigrationOrderEnum,
     OrderCompletedTemplate,
     PhasesEnum,
+    TerminationPhasesEnum,
 )
 from swo_aws_extension.flows.order import InitialAWSContext
 from swo_aws_extension.flows.steps.complete_order import (
@@ -125,8 +126,14 @@ def test_complete_order_post_step_logs(order_factory, mpt_client, caplog, initia
     )
 
 
-def test_termination_pre_step_logs_start(order_factory, caplog, initial_context, config):
-    order = order_factory()
+def test_termination_pre_step_logs_start(
+    order_factory, fulfillment_parameters_factory, caplog, initial_context, config
+):
+    order = order_factory(
+        fulfillment_parameters=fulfillment_parameters_factory(
+            termination_phase=TerminationPhasesEnum.COMPLETE_TERMINATION
+        )
+    )
     context = initial_context(order)
     step = CompleteTerminationOrder(config)
 
@@ -135,6 +142,20 @@ def test_termination_pre_step_logs_start(order_factory, caplog, initial_context,
     assert caplog.messages == [
         "ORD-0792-5000-2253-4210 - Next - Starting Terminate order completion step"
     ]
+
+
+def test_termination_pre_step_skips_other_phase(
+    order_factory, fulfillment_parameters_factory, initial_context, config
+):
+    order = order_factory(
+        fulfillment_parameters=fulfillment_parameters_factory(
+            termination_phase=TerminationPhasesEnum.DELETE_BILLING_GROUP
+        )
+    )
+    context = initial_context(order)
+
+    with pytest.raises(SkipStepError):
+        CompleteTerminationOrder(config).pre_step(context)
 
 
 def test_termination_process(

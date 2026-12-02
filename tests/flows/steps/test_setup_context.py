@@ -1,15 +1,21 @@
+from types import MappingProxyType
+
 import botocore
+import pytest
 from mpt_extension_sdk.flows.pipeline import Step
 from mpt_extension_sdk.mpt_http.base import MPTClient
 
 from swo_aws_extension.aws.errors import AWSError
 from swo_aws_extension.constants import (
     AccountTypesEnum,
+    ChannelHandshakeStatusEnum,
     FulfillmentParametersEnum,
     MigrationOrderEnum,
     OrderParametersEnum,
     OrderProcessingTemplateEnum,
     PhasesEnum,
+    ServicePeriodTypeEnum,
+    TerminationPhasesEnum,
 )
 from swo_aws_extension.flows.order import PurchaseContext
 from swo_aws_extension.flows.steps.setup_context import SetupContext
@@ -17,6 +23,8 @@ from swo_aws_extension.parameters import (
     get_fulfillment_parameter,
     get_mpa_account_id,
     get_ordering_parameter,
+    get_phase,
+    get_termination_phase,
 )
 
 
@@ -528,3 +536,192 @@ def test_reset_ordering_parameter_error_on_master_payer_id(
 
     assert get_ordering_parameter(mpa_external_id, context.order)["error"] is None
     next_step_mock.assert_called_once_with(mpt_client_mock, context)
+
+
+@pytest.mark.parametrize(
+    ("termination_phase", "expected_termination_phase", "expected_updates"),
+    [
+        ("", TerminationPhasesEnum.PROCESS_FIXED_COMMITMENT, 1),
+        (
+            TerminationPhasesEnum.WAIT_RELATIONSHIP_END.value,
+            TerminationPhasesEnum.WAIT_RELATIONSHIP_END,
+            0,
+        ),
+    ],
+)
+def test_init_termination_phase(
+    mocker,
+    config,
+    order_factory,
+    fulfillment_parameters_factory,
+    termination_phase,
+    expected_termination_phase,
+    expected_updates,
+):
+    mpt_client_mock = mocker.MagicMock(spec=MPTClient)
+    next_step_mock = mocker.MagicMock(spec=Step)
+    mocker.patch("swo_aws_extension.flows.steps.setup_context.AWSClient")
+    mocker.patch("swo_aws_extension.flows.steps.setup_context.update_processing_template")
+    order = order_factory(
+        order_type="Termination",
+        fulfillment_parameters=fulfillment_parameters_factory(
+            phase=PhasesEnum.COMPLETED.value, termination_phase=termination_phase
+        ),
+    )
+    update_order_mock = mocker.patch(
+        "swo_aws_extension.flows.steps.setup_context.update_order",
+        side_effect=lambda _client, _order_id, **kwargs: {**order, **kwargs},
+    )
+    context = PurchaseContext.from_order_data(order)
+    step = SetupContext(config)
+
+    step(mpt_client_mock, context, next_step_mock)  # act
+
+    assert (
+        get_termination_phase(context.order),
+        get_phase(context.order),
+        update_order_mock.call_count,
+    ) == (expected_termination_phase, PhasesEnum.COMPLETED, expected_updates)
+
+
+def test_termination_phase_parameter_missing(
+    mocker, config, order_factory, fulfillment_parameters_factory
+):
+    mpt_client_mock = mocker.MagicMock(spec=MPTClient)
+    next_step_mock = mocker.MagicMock(spec=Step)
+    mocker.patch("swo_aws_extension.flows.steps.setup_context.AWSClient")
+    update_order_mock = mocker.patch("swo_aws_extension.flows.steps.setup_context.update_order")
+    notify_mock = mocker.patch("swo_aws_extension.flows.steps.base.notify_one_time_error")
+    fulfillment_parameters = [
+        parameter
+        for parameter in fulfillment_parameters_factory(phase=PhasesEnum.COMPLETED.value)
+        if parameter["externalId"] != FulfillmentParametersEnum.TERMINATION_PHASE.value
+    ]
+    order = order_factory(order_type="Termination", fulfillment_parameters=fulfillment_parameters)
+    context = PurchaseContext.from_order_data(order)
+    step = SetupContext(config)
+
+    step(mpt_client_mock, context, next_step_mock)  # act
+
+    assert (
+        notify_mock.call_args.args[0],
+        update_order_mock.call_count,
+        next_step_mock.call_count,
+    ) == ("Termination phase parameter missing", 0, 0)
+
+
+def test_init_template_skipped_for_change_order(
+    mocker, config, order_factory, fulfillment_parameters_factory
+):
+    mpt_client_mock = mocker.MagicMock(spec=MPTClient)
+    next_step_mock = mocker.MagicMock(spec=Step)
+    mocker.patch("swo_aws_extension.flows.steps.setup_context.AWSClient")
+    update_template_mock = mocker.patch(
+        "swo_aws_extension.flows.steps.setup_context.update_processing_template"
+    )
+    order = order_factory(
+        order_type="Change",
+        fulfillment_parameters=fulfillment_parameters_factory(phase=PhasesEnum.COMPLETED.value),
+    )
+    context = PurchaseContext.from_order_data(order)
+    step = SetupContext(config)
+
+    step(mpt_client_mock, context, next_step_mock)  # act
+
+    update_template_mock.assert_not_called()
+
+
+ACTIVE_NOTICE_HANDSHAKE = MappingProxyType({
+    "id": "ch-notice",
+    "status": ChannelHandshakeStatusEnum.ACCEPTED.value,
+    "detail": {
+        "startServicePeriodHandshakeDetail": {
+            "servicePeriodType": ServicePeriodTypeEnum.MINIMUM_NOTICE_PERIOD.value,
+            "minimumNoticeDays": "90",
+        }
+    },
+})
+PENDING_NOTICE_HANDSHAKE = MappingProxyType({**ACTIVE_NOTICE_HANDSHAKE, "status": "PENDING"})
+
+
+@pytest.fixture
+def build_handshakes_context(mocker, order_factory, fulfillment_parameters_factory):
+    def factory(order_type="Termination", relationship_end_date=""):
+        mocker.patch("swo_aws_extension.flows.steps.setup_context.update_processing_template")
+        mocker.patch("swo_aws_extension.flows.steps.setup_context.update_order")
+        order = order_factory(
+            order_type=order_type,
+            fulfillment_parameters=fulfillment_parameters_factory(
+                phase=PhasesEnum.COMPLETED.value,
+                termination_phase=TerminationPhasesEnum.PROCESS_FIXED_COMMITMENT.value,
+                relationship_id="rel-123456",
+                relationship_end_date=relationship_end_date,
+            ),
+        )
+        return PurchaseContext.from_order_data(order)
+
+    return factory
+
+
+@pytest.fixture
+def mock_apn_client(mocker):
+    aws_client_mock = mocker.patch("swo_aws_extension.flows.steps.setup_context.AWSClient")
+    apn_client = aws_client_mock.return_value
+    apn_client.get_channel_handshakes_by_resource.return_value = [
+        dict(ACTIVE_NOTICE_HANDSHAKE),
+        dict(PENDING_NOTICE_HANDSHAKE),
+    ]
+    return apn_client
+
+
+def test_setup_context_loads_active_handshakes(
+    mocker, config, build_handshakes_context, mock_apn_client
+):
+    context = build_handshakes_context()
+
+    SetupContext(config).process(mocker.MagicMock(spec=MPTClient), context)  # act
+
+    assert context.active_handshakes == [dict(ACTIVE_NOTICE_HANDSHAKE)]
+    mock_apn_client.get_channel_handshakes_by_resource.assert_called_once_with("rel-123456")
+
+
+@pytest.mark.parametrize(
+    ("order_type", "relationship_end_date"),
+    [
+        ("Termination", "2025-08-31T23:59:59+00:00"),
+        ("Purchase", ""),
+    ],
+)
+def test_setup_context_skips_active_handshakes(
+    mocker, config, build_handshakes_context, mock_apn_client, order_type, relationship_end_date
+):
+    context = build_handshakes_context(order_type, relationship_end_date)
+    mocker.patch(
+        "swo_aws_extension.flows.steps.setup_context._paginated",
+        return_value=[],
+    )
+
+    SetupContext(config).process(mocker.MagicMock(spec=MPTClient), context)  # act
+
+    assert (
+        context.active_handshakes,
+        mock_apn_client.get_channel_handshakes_by_resource.called,
+    ) == (None, False)
+
+
+def test_setup_context_active_handshakes_error(
+    mocker, config, build_handshakes_context, mock_apn_client
+):
+    mock_apn_client.get_channel_handshakes_by_resource.side_effect = AWSError("boom")
+    notify_mock = mocker.patch("swo_aws_extension.flows.steps.base.notify_one_time_error")
+    next_step_mock = mocker.MagicMock(spec=Step)
+    context = build_handshakes_context()
+    step = SetupContext(config)
+
+    step(mocker.MagicMock(spec=MPTClient), context, next_step_mock)  # act
+
+    assert (
+        notify_mock.call_args.args[0],
+        context.active_handshakes,
+        next_step_mock.call_count,
+    ) == ("List channel handshakes", None, 0)

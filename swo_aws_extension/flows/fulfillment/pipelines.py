@@ -28,6 +28,13 @@ from swo_aws_extension.flows.steps.crm_tickets.onboard_services import CRMTicket
 from swo_aws_extension.flows.steps.crm_tickets.order_fail import CRMTicketOrderFail
 from swo_aws_extension.flows.steps.crm_tickets.pls import CRMTicketPLS
 from swo_aws_extension.flows.steps.crm_tickets.terminate_order import CRMTicketTerminateOrder
+from swo_aws_extension.flows.steps.fixed_commitment import ProcessFixedCommitment
+from swo_aws_extension.flows.steps.notice_period import ProcessNoticePeriod
+from swo_aws_extension.flows.steps.offboard import (
+    DeleteBillingGroup,
+    DeletePartnerCentralRelationship,
+    OffboardCustomer,
+)
 from swo_aws_extension.flows.steps.onboard_services import OnboardServices
 from swo_aws_extension.flows.steps.set_migration_fulfillment_parameters import (
     SetMigrationFulfillmentParameters,
@@ -38,7 +45,6 @@ from swo_aws_extension.flows.steps.set_ordering_parameters_visibility import (
 from swo_aws_extension.flows.steps.setup_context import SetupContext
 from swo_aws_extension.flows.steps.skip_phase import SkipPhaseStep
 from swo_aws_extension.flows.steps.swo_job import SWOJobStep
-from swo_aws_extension.flows.steps.terminate import TerminateResponsibilityTransferStep
 from swo_aws_extension.flows.steps.validate_migration_order import ValidateMigrationOrder
 from swo_aws_extension.flows.steps.validate_order import ValidateOrder
 from swo_aws_extension.flows.steps.validate_termination_order import ValidateTerminationOrder
@@ -147,11 +153,21 @@ purchase_migration = Pipeline(
     CompleteOrder(config),
 )
 
+# Termination orders track their step in the terminationPhase parameter, not in phase.
+# The order waits while a fixed commitment handshake is active, then withdraws the billing
+# transfer at the end date of the notice period, tells COB and waits for that date. Then it
+# offboards the customer from Cloud Orchestrator, deletes the Partner Central relationship
+# and the billing group, terminates the other subscriptions of the agreement, and completes.
+# A transfer that is not accepted skips the withdrawal, the ticket and the wait.
 terminate = Pipeline(
     SetupContext(config),
     ValidateTerminationOrder(),
-    TerminateResponsibilityTransferStep(config),
+    ProcessFixedCommitment(config),
+    ProcessNoticePeriod(config),
     CRMTicketTerminateOrder(config),
     WaitTerminateResponsibilityTransferStep(config),
+    OffboardCustomer(config),
+    DeletePartnerCentralRelationship(config),
+    DeleteBillingGroup(config),
     CompleteTerminationOrder(config),
 )

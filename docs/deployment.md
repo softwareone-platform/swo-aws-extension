@@ -67,6 +67,9 @@ Deployed workloads receive configuration through one config map and one secret, 
 | `EXT_CRM_CLIENT_ID` | - | `client-id` | CRM OAuth client id |
 | `EXT_CRM_CLIENT_SECRET` | - | `secret` | CRM OAuth client secret |
 | `EXT_CRM_OAUTH_URL` | - | `https://crm.example/oauth/token` | CRM OAuth endpoint |
+| `EXT_CRM_COB_TICKET_TITLE` | `AWS - Action Required : Agreement Termination` | `AWS - Agreement Termination` | Title of the COB termination ticket |
+| `EXT_CRM_COB_SERVICE_TYPE` | `MarketPlaceServiceActivation` | `MarketPlaceServiceActivation` | Service type of the COB termination ticket |
+| `EXT_CRM_COB_SUB_SERVICE` | `Pre-sales support` | `Pre-sales support` | Sub service of the COB termination ticket |
 | `EXT_CCO_MANUFACTURER_CODE` | - | `SWOTS` | Manufacturer code used when creating CCO contracts |
 | `EXT_CLOUD_ORCHESTRATOR_API_BASE_URL` | - | `https://cloud-orchestrator.example` | Cloud orchestrator API base URL |
 | `EXT_AIRTABLE_BASES` | - | `{"PRD-1111-1111":"app..."}` | Per-product Airtable base mapping |

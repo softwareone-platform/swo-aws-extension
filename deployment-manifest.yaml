@@ -164,6 +164,15 @@ env:
   extPlsChargePercentage:
     name: EXT_PLS_CHARGE_PERCENTAGE
     defaultValue: "5.0"
+  extCrmCobTicketTitle:
+    name: EXT_CRM_COB_TICKET_TITLE
+    defaultValue: ""
+  extCrmCobServiceType:
+    name: EXT_CRM_COB_SERVICE_TYPE
+    defaultValue: ""
+  extCrmCobSubService:
+    name: EXT_CRM_COB_SUB_SERVICE
+    defaultValue: ""
 secrets:
   applicationInsightsConnectionString:
     name: APPLICATIONINSIGHTS_CONNECTION_STRING

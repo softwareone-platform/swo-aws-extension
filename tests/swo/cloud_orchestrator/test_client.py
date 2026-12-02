@@ -337,3 +337,30 @@ def test_request_strips_leading_slash_from_url(
     result = cloud_orchestrator_client.get("/api/v1/bootstrap-role/check?target_account_id=123")
 
     assert result.status_code == HTTPStatus.OK
+
+
+def test_offboard_customer_success(cloud_orchestrator_client, mock_api, mock_openid_client):
+    payload = {"scu": "US-SCU-999999", "master_payer_id": "987654321098"}
+    mock_api.add(
+        responses.POST,
+        f"{BASE_URL}api/v1/marketplace/offboard",
+        match=[responses.matchers.json_params_matcher(payload)],
+        json={"execution_arn": "arn:offboard"},
+        status=HTTPStatus.OK,
+    )
+
+    result = cloud_orchestrator_client.offboard_customer(payload)
+
+    assert result == {"execution_arn": "arn:offboard"}
+
+
+def test_offboard_customer_http_error(cloud_orchestrator_client, mock_api, mock_openid_client):
+    mock_api.add(
+        responses.POST,
+        f"{BASE_URL}api/v1/marketplace/offboard",
+        json={"error": "Bad request"},
+        status=HTTPStatus.BAD_REQUEST,
+    )
+
+    with pytest.raises(CloudOrchestratorHttpError):
+        cloud_orchestrator_client.offboard_customer({})
