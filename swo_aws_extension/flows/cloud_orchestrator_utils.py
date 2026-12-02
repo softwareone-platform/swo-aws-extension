@@ -37,6 +37,19 @@ def get_feature_version_onboard_request(context: PurchaseContext) -> dict:
     }
 
 
+def get_agreement_onboard_request(agreement: dict) -> dict:
+    """Build the onboard request payload for an agreement."""
+    buyer = agreement.get("buyer") or {}
+    return {
+        "customer": buyer.get("name"),
+        "scu": (buyer.get("externalIds") or {}).get("erpCustomer") or DEFAULT_SCU,
+        "pma": agreement.get("authorization", {}).get("externalIds", {}).get("operations"),
+        "master_payer_id": agreement.get("externalIds", {}).get("vendor", ""),
+        "support_type": get_support_type(agreement),
+        "onboarding_type": CLOUD_ORCHESTRATOR_ONBOARDING_TYPE,
+    }
+
+
 def onboard(config: Config, onboard_payload: dict, order_id: str) -> str:
     """Onboard the customer and return the execution ARN."""
     co_client = CloudOrchestratorClient(config)

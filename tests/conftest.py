@@ -365,6 +365,7 @@ def fulfillment_parameters_factory():
         crm_new_account_ticket_id="",
         crm_customer_role_ticket_id="",
         crm_roles_sync_ticket_id="",
+        agreement_sync=None,
         crm_pls_ticket_id="",
         crm_order_failed_ticket_id="",
         crm_terminate_order_ticket_id="",
@@ -410,6 +411,10 @@ def fulfillment_parameters_factory():
             {
                 "externalId": FulfillmentParametersEnum.CRM_ROLES_SYNC_TICKET_ID.value,
                 "value": crm_roles_sync_ticket_id,
+            },
+            {
+                "externalId": FulfillmentParametersEnum.AGREEMENT_SYNC.value,
+                "value": agreement_sync or {},
             },
             {
                 "externalId": FulfillmentParametersEnum.CRM_PLS_TICKET_ID.value,
