@@ -5,31 +5,26 @@ from typing import override
 from mpt_extension_sdk.mpt_http.base import MPTClient
 
 from swo_aws_extension.flows.order import InitialAWSContext
-from swo_aws_extension.flows.steps.base import BasePhaseStep
-from swo_aws_extension.flows.steps.errors import ScheduleStepError, SkipStepError
+from swo_aws_extension.flows.steps.base import BaseTerminationStep
+from swo_aws_extension.flows.steps.errors import ScheduleStepError, UnexpectedStopError
+from swo_aws_extension.flows.termination_utils import is_cleanup_without_withdrawal
+from swo_aws_extension.parameters import get_relationship_end_date
+from swo_aws_extension.utils import date_parser
 
 logger = logging.getLogger(__name__)
 
 
-class WaitTerminateResponsibilityTransferStep(BasePhaseStep):
-    """Keeps the termination order processing until the transfer end date is reached."""
-
-    def __init__(self, config) -> None:
-        self._config = config
-
-    @override
-    def pre_step(self, context: InitialAWSContext) -> None:
-        """Performs the preliminary step."""
-        if not context.termination_effective_date:
-            raise SkipStepError(
-                f"{context.order_id} - No responsibility transfer end date to wait for. "
-                f"Continuing with the termination order."
-            )
+class WaitTerminateResponsibilityTransferStep(BaseTerminationStep):
+    """Keeps the termination order processing until the relationship end date is reached."""
 
     @override
     def process(self, client: MPTClient, context: InitialAWSContext) -> None:
-        """Continues the termination once the responsibility transfer end date is reached."""
-        end_date = context.termination_effective_date
+        """Continue the termination once the relationship end date of the order is reached."""
+        saved_end_date = get_relationship_end_date(context.order)
+        if not saved_end_date:
+            self._check_cleanup_without_withdrawal(context)
+            return
+        end_date = date_parser.to_utc(dt.datetime.fromisoformat(saved_end_date))
         if end_date > dt.datetime.now(dt.UTC):
             raise ScheduleStepError(
                 f"{context.order_id} - Wait - Responsibility transfer ends on {end_date}. "
@@ -42,10 +37,16 @@ class WaitTerminateResponsibilityTransferStep(BasePhaseStep):
             end_date,
         )
 
-    @override
-    def post_step(self, client: MPTClient, context: InitialAWSContext) -> None:
-        """Executes actions after a particular step in the process."""
-        logger.info(
-            "%s - Completed - responsibility transfer wait step completed",
-            context.order_id,
+    def _check_cleanup_without_withdrawal(self, context: InitialAWSContext) -> None:
+        if is_cleanup_without_withdrawal(context):
+            logger.info(
+                "%s - No relationship end date to wait for. Continuing with the cleanup.",
+                context.order_id,
+            )
+            return
+        logger.error("%s - Relationship end date is missing", context.order_id)
+        raise UnexpectedStopError(
+            "Relationship end date missing",
+            f"{context.order_id} - The termination order waits for the relationship end"
+            f" date, but relationshipEndDate is empty.",
         )

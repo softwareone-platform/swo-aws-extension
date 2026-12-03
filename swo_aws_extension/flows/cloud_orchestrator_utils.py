@@ -5,20 +5,21 @@ from swo_aws_extension.constants import (
     CLOUD_ORCHESTRATOR_ONBOARDING_TYPE,
     DEFAULT_SCU,
 )
-from swo_aws_extension.flows.order import PurchaseContext
+from swo_aws_extension.flows.order import InitialAWSContext, PurchaseContext
 from swo_aws_extension.parameters import (
     get_mpa_account_id,
     get_support_type,
 )
 from swo_aws_extension.swo.cloud_orchestrator.client import CloudOrchestratorClient
 from swo_aws_extension.swo.cloud_orchestrator.errors import (
+    CloudOrchestratorError,
     CloudOrchestratorMissingExecutionArnError,
 )
 
 logger = logging.getLogger(__name__)
 
 
-def get_feature_version_onboard_request(context: PurchaseContext) -> dict:
+def get_feature_version_onboard_request(context: InitialAWSContext) -> dict:
     """Build the onboard request payload for the feature version."""
     pma = context.pm_account_id
     master_payer_id = get_mpa_account_id(context.order)
@@ -78,3 +79,33 @@ def check_onboard_status(config: Config, context: PurchaseContext, execution_arn
     co_client = CloudOrchestratorClient(config)
     onboard_status = co_client.get_deployment_status(execution_arn_value)
     return (onboard_status.get("status") or "").lower()
+
+
+def get_offboard_request(context: InitialAWSContext) -> dict:
+    """Build the offboard request payload of the context in the onboard payload shape."""
+    # The offboard contract is not confirmed with Cloud Orchestrator yet.
+    return get_feature_version_onboard_request(context)
+
+
+def offboard(config: Config, offboard_payload: dict) -> list[str]:
+    """Offboard the customer of the offboard_payload and return the execution ARNs."""
+    # The offboard contract is not confirmed. The response may hold one `execution_arn`,
+    # like the onboard response, or an `executions` list, like the upgrade response.
+    co_client = CloudOrchestratorClient(config)
+    offboard_response = co_client.offboard_customer(offboard_payload)
+    if not isinstance(offboard_response, dict):
+        raise CloudOrchestratorError(
+            f"The offboard response is not a JSON object: {offboard_response!r}"
+        )
+    executions = offboard_response.get("executions")
+    if not isinstance(executions, list):
+        executions = []
+    execution_arns = [
+        execution["execution_arn"]
+        for execution in executions
+        if isinstance(execution, dict) and execution.get("execution_arn")
+    ]
+    single_execution_arn = offboard_response.get("execution_arn")
+    if single_execution_arn:
+        execution_arns.append(single_execution_arn)
+    return execution_arns

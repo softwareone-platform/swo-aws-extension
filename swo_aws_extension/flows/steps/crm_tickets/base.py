@@ -26,9 +26,9 @@ class BaseCRMTicketStep(BasePhaseStep, ABC):
 
     @override
     def process(self, client: MPTClient, context: PurchaseContext) -> None:
-        ticket_id = TicketManager(
-            config=self._config, ticket_name=self.ticket_name, template=self.template
-        ).create_new_ticket(context, self._build_summary(context))
+        ticket_id = self._build_ticket_manager().create_new_ticket(
+            context, self._build_summary(context)
+        )
 
         if ticket_id:
             context.order = self._set_ticket_id(context.order, ticket_id)
@@ -36,13 +36,21 @@ class BaseCRMTicketStep(BasePhaseStep, ABC):
                 "%s - %s ticket created with ID %s", context.order_id, self.ticket_name, ticket_id
             )
         else:
-            logger.info("%s - No ticket ID returned from CRM", context.order_id)
+            self._handle_missing_ticket_id(context)
 
     @override
     def post_step(self, client: MPTClient, context: PurchaseContext) -> None:
         context.order = update_order(
             client, context.order_id, parameters=context.order["parameters"]
         )
+
+    def _build_ticket_manager(self) -> TicketManager:
+        return TicketManager(
+            config=self._config, ticket_name=self.ticket_name, template=self.template
+        )
+
+    def _handle_missing_ticket_id(self, context: PurchaseContext) -> None:
+        logger.info("%s - No ticket ID returned from CRM", context.order_id)
 
     @abstractmethod
     def _build_summary(self, context: PurchaseContext) -> str:

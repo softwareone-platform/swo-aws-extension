@@ -1,4 +1,3 @@
-import datetime as dt
 import json
 import logging
 from collections.abc import Callable
@@ -50,13 +49,61 @@ class AWSOpenIdError(AWSHttpError):
         return message
 
 
-class InvalidDateInTerminateResponsibilityError(AWSError):
-    """Raised when date in terminate responsibility is invalid."""
+# Organizations error reason: the end date breaks the notice period of the partner agreement.
+INVALID_END_DATE_REASON = "INVALID_END_DATE"
+END_DATE_NOT_END_OF_MONTH_REASON = "END_DATE_NOT_END_OF_MONTH"
+END_DATE_TOO_EARLY_REASON = "END_DATE_TOO_EARLY"
+END_DATE_TOO_LATE_REASON = "END_DATE_TOO_LATE"
+INVALID_INPUT_ERROR_CODE = "InvalidInputException"
+# InvalidInputException reasons with their own handling; any other reason is generic.
+END_DATE_INVALID_INPUT_REASONS = frozenset((
+    INVALID_END_DATE_REASON,
+    END_DATE_NOT_END_OF_MONTH_REASON,
+    END_DATE_TOO_EARLY_REASON,
+    END_DATE_TOO_LATE_REASON,
+))
+ALREADY_IN_STATUS_ERROR_CODE = "ResponsibilityTransferAlreadyInStatusException"
+INVALID_TRANSITION_ERROR_CODE = "InvalidResponsibilityTransferTransitionException"
+CONSTRAINT_VIOLATION_ERROR_CODE = "ConstraintViolationException"
+# Organizations error reason: the transfer is no longer active and does not allow the update.
+TRANSFER_UPDATE_NOT_ALLOWED_REASON = "TRANSFER_RESPONSIBILITY_UPDATE_NOT_ALLOWED"
 
-    def __init__(self, message: str, date: dt.datetime) -> None:
+
+class TerminateResponsibilityTransferError(AWSError):
+    """Raised when AWS Organizations rejects the termination of a responsibility transfer."""
+
+    def __init__(self, code: str, reason: str, message: str) -> None:
+        self.code = code
+        self.reason = reason
         self.message = message
-        self.date = date
-        super().__init__(message)
+        reason_text = reason or "no reason"
+        super().__init__(f"{code} ({reason_text}): {message}")
+
+    def has_reason(self, reason: str) -> bool:
+        """Whether the AWS error response has the reason."""
+        return self.reason == reason
+
+    def is_generic_invalid_input(self) -> bool:
+        """Whether the error is an InvalidInputException without an end date reason."""
+        return (
+            self.code == INVALID_INPUT_ERROR_CODE
+            and self.reason not in END_DATE_INVALID_INPUT_REASONS
+        )
+
+    def is_already_in_status(self) -> bool:
+        """Whether the transfer is already in the requested status."""
+        return self.code == ALREADY_IN_STATUS_ERROR_CODE
+
+    def is_invalid_transition(self) -> bool:
+        """Whether the current status of the transfer does not allow the termination."""
+        return self.code == INVALID_TRANSITION_ERROR_CODE
+
+    def is_transfer_update_not_allowed(self) -> bool:
+        """Whether the transfer is no longer active and does not allow the update."""
+        return (
+            self.code == CONSTRAINT_VIOLATION_ERROR_CODE
+            and self.reason == TRANSFER_UPDATE_NOT_ALLOWED_REASON
+        )
 
 
 class IneligibleForBillingTransferError(AWSError):

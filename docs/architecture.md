@@ -46,6 +46,45 @@ The runtime is organised as a pipeline-driven fulfilment flow:
    the order: the pipeline continues to the CRM ticket and the subscription.
    The migrated account keeps its CCO and ERP
    project; customer roles and services are not deployed.
+   The terminate pipeline stores no phase. Each step decides from the order
+   state and from AWS whether to act, so every run starts at the first step
+   and a rerun repeats no ticket, withdrawal or offboarding. The state is
+   `relationshipEndDate`, `crmCommitmentTicketId`,
+   `crmTerminateOrderTicketId` and `offboardExecutionArn`. The purchase
+   `phase` parameter is not set on termination orders. While the relationship
+   end date is not stored and the offboarding has not started, `SetupContext`
+   lists the channel handshakes of the relationship from Partner Central on
+   each run and keeps the active ones in `active_handshakes` on the context.
+   A failed list call stops the run with a Teams notification. The detection
+   steps read the handshakes from the context only and look for an active
+   handshake by service period type. Handshakes that are not loaded stop the
+   order with a Teams notification. The stored `channelHandshakeId` is not
+   used. When several
+   handshakes of one type are active, the fixed commitment with the latest
+   end date or the notice period with the most notice days wins. The
+   `ProcessFixedCommitment` and `ProcessNoticePeriod` steps skip when the
+   end date is stored or the offboarding started. `ProcessFixedCommitment`
+   first checks the responsibility transfer: a missing or not accepted
+   transfer skips the withdrawal for this run and the order goes to the
+   cleanup, and a transfer that already has an end date stores it. While a
+   fixed commitment is active, the step raises one commitment removal ticket
+   and the order waits. A notice period handshake does not hide a fixed
+   commitment. The `ProcessNoticePeriod` step then sets up the end date and
+   schedules the end of the AWS responsibility transfer: an active fixed
+   commitment stops the order with a Teams notification, a minimum notice
+   period moves it to the end of the month after the notice days, and no
+   notice period handshake ends the transfer at the end of the current month.
+   The pipeline creates the COB termination ticket when the order has an end
+   date and no `crmTerminateOrderTicketId`, and waits until the end date. An
+   order without an end date on the cleanup path does not wait. Then it
+   offboards the customer in Cloud Orchestrator: with no
+   `offboardExecutionArn` it starts the offboarding, and with one it waits
+   until the executions succeed. It deletes the Partner Central relationship
+   and the Billing Conductor billing group, where a resource that is not
+   found counts as deleted, and completes the order. The order completion terminates the agreement and its
+   subscriptions. A cleanup
+   step that fails sends one Teams notification and runs again on the next
+   run.
 3. **Pipelines and steps** (`flows/fulfillment/pipelines.py`, `flows/steps/`) —
    each pipeline is an ordered sequence of `BasePhaseStep` steps that create
    resources, poll status, raise tickets, and advance the order phase. Order

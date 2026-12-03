@@ -15,7 +15,7 @@ from swo_aws_extension.aws.client import (
 from swo_aws_extension.aws.errors import (
     AWSError,
     IneligibleForBillingTransferError,
-    InvalidDateInTerminateResponsibilityError,
+    TerminateResponsibilityTransferError,
 )
 from swo_aws_extension.models import BillingPeriod
 
@@ -157,40 +157,97 @@ def test_terminate_transfer_error(config, aws_client_factory):
     mock_aws_client, mock_client = aws_client_factory(config, "test_account_id", "test_role_name")
     transfer_id = "rt-invalid"
     end_timestamp = dt.datetime(2025, 12, 31, 23, 59, 59, tzinfo=dt.UTC)
-    mock_client.exceptions.InvalidInputException = InvalidInputException
     mock_client.terminate_responsibility_transfer.side_effect = InvalidInputException(
         {
             "Error": {"Code": "InvalidInputException", "Message": "Invalid input"},
             "Reason": "SOME_REASON",
-            "Message": "Some Message",
         },
         "TerminateResponsibilityTransfer",
     )
 
-    with pytest.raises(AWSError):
+    with pytest.raises(TerminateResponsibilityTransferError) as error:
         mock_aws_client.terminate_responsibility_transfer(transfer_id, end_timestamp)
 
-    mock_client.terminate_responsibility_transfer.assert_called_once_with(
-        Id=transfer_id, EndTimestamp=end_timestamp
+    assert (error.value.code, error.value.reason, error.value.message) == (
+        "InvalidInputException",
+        "SOME_REASON",
+        "Invalid input",
     )
 
 
-def test_terminate_transfer_invalid_date_error(config, aws_client_factory):
+def test_terminate_transfer_error_without_reason(config, aws_client_factory):
     mock_aws_client, mock_client = aws_client_factory(config, "test_account_id", "test_role_name")
-    mock_client.exceptions.InvalidInputException = InvalidInputException
-    transfer_id = "rt-transfer"
-    end_timestamp = dt.datetime(2025, 12, 1, tzinfo=dt.UTC)
-    mock_client.terminate_responsibility_transfer.side_effect = InvalidInputException(
-        {
-            "Error": {"Code": "InvalidInputException", "Message": "Invalid date"},
-            "Reason": "INVALID_END_DATE",
-            "Message": "Invalid date",
-        },
+    end_timestamp = dt.datetime(2025, 12, 31, 23, 59, 59, tzinfo=dt.UTC)
+    mock_client.terminate_responsibility_transfer.side_effect = ClientError(
+        {"Error": {"Code": "TooManyRequestsException", "Message": "Slow down"}},
         "TerminateResponsibilityTransfer",
     )
 
-    with pytest.raises(InvalidDateInTerminateResponsibilityError):
-        mock_aws_client.terminate_responsibility_transfer(transfer_id, end_timestamp)
+    with pytest.raises(TerminateResponsibilityTransferError) as error:
+        mock_aws_client.terminate_responsibility_transfer("rt-transfer", end_timestamp)
+
+    assert str(error.value) == "TooManyRequestsException (no reason): Slow down"
+
+
+def test_delete_billing_group_success(config, aws_client_factory):
+    mock_aws_client, mock_client = aws_client_factory(config, "test_account_id", "test_role_name")
+    mock_client.list_billing_groups.return_value = {"BillingGroups": [{"Arn": "arn:bg"}]}
+
+    result = mock_aws_client.delete_billing_group("arn:bg")
+
+    assert result is True
+    mock_client.list_billing_groups.assert_called_once_with(Filters={"Arns": ["arn:bg"]})
+    mock_client.delete_billing_group.assert_called_once_with(Arn="arn:bg")
+
+
+def test_delete_billing_group_missing(config, aws_client_factory):
+    mock_aws_client, mock_client = aws_client_factory(config, "test_account_id", "test_role_name")
+    mock_client.list_billing_groups.return_value = {"BillingGroups": []}
+
+    result = mock_aws_client.delete_billing_group("arn:bg")
+
+    assert result is False
+    mock_client.delete_billing_group.assert_not_called()
+
+
+def test_delete_billing_group_error(config, aws_client_factory):
+    mock_aws_client, mock_client = aws_client_factory(config, "test_account_id", "test_role_name")
+    mock_client.list_billing_groups.return_value = {"BillingGroups": [{"Arn": "arn:bg"}]}
+    mock_client.delete_billing_group.side_effect = ClientError(
+        {"Error": {"Code": "AccessDeniedException", "Message": "Denied"}},
+        "DeleteBillingGroup",
+    )
+
+    with pytest.raises(AWSError, match="AccessDeniedException"):
+        mock_aws_client.delete_billing_group("arn:bg")
+
+
+def test_delete_relationship_success(config, aws_client_factory):
+    mock_aws_client, mock_client = aws_client_factory(config, "test_account_id", "test_role_name")
+    mock_client.exceptions.ResourceNotFoundException = ResourceNotFoundException
+
+    result = mock_aws_client.delete_relationship_in_partner_central("pma-123456", "rel-123456")
+
+    assert result is True
+    mock_client.delete_relationship.assert_called_once_with(
+        catalog="AWS",
+        identifier="rel-123456",
+        programManagementAccountIdentifier="pma-123456",
+        clientToken="rel-123456",
+    )
+
+
+def test_delete_relationship_not_found(config, aws_client_factory):
+    mock_aws_client, mock_client = aws_client_factory(config, "test_account_id", "test_role_name")
+    mock_client.exceptions.ResourceNotFoundException = ResourceNotFoundException
+    mock_client.delete_relationship.side_effect = ResourceNotFoundException(
+        {"Error": {"Code": "ResourceNotFoundException", "Message": "Not found"}},
+        "DeleteRelationship",
+    )
+
+    result = mock_aws_client.delete_relationship_in_partner_central("pma-123456", "rel-123456")
+
+    assert result is False
 
 
 def test_get_paged_response_success(mocker):

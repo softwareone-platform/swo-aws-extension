@@ -1,6 +1,6 @@
 # Cloud Orchestrator
 
-Manages AWS customer onboarding and upgrade processes and bootstrap role deployments. The extension uses this API to trigger customer onboarding, upgrade a migrated account that is already onboarded, verify bootstrap role readiness, and poll deployment execution status.
+Manages AWS customer onboarding, offboarding and upgrade processes and bootstrap role deployments. The extension uses this API to trigger customer onboarding, offboard a customer when a termination order ends the billing transfer, upgrade a migrated account that is already onboarded, verify bootstrap role readiness, and poll deployment execution status.
 
 ## Authentication
 
@@ -34,6 +34,7 @@ The `client_secret` is not stored in environment variables — it is retrieved a
 | --- | --- | --- | --- |
 | Check Bootstrap Role | `GET` | `/api/v1/bootstrap-role/check?target_account_id={id}` | Returns `{"deployed": true/false, ...}` for the target AWS account; used by the order flow and by the daily agreement sync, which checks every active agreement with its master payer id |
 | Onboard Customer | `POST` | `/api/v1/marketplace/onboard` | Triggers onboarding and returns `{"execution_arn": "..."}` |
+| Offboard Customer | `POST` | `/api/v1/marketplace/offboard` | Offboards the customer of a termination order and returns `{"execution_arn": "..."}` or `{"executions": [{"execution_arn": "..."}, ...]}` |
 | Upgrade Customer | `POST` | `/api/v1/marketplace/upgrade` | Upgrades an account already onboarded and returns `{"executions": [{"execution_arn": "...", "deployment_id": "..."}, ...]}`, one execution per deployment of the account; used by the migration sync job |
 | Get Deployment Status | `GET` | `/api/v1/deployments/execution-arn/{execution_arn}` | Returns `{"status": "succeeded/failed/running"}` |
 
@@ -58,6 +59,8 @@ Unlike onboard, the upgrade returns one execution per deployment of the account:
 ```
 
 The extension stores every `execution_arn` comma-separated in the single `executionArn` fulfillment parameter of the agreement and polls each ARN with Get Deployment Status on every run: the upgrade is complete once all the executions succeeded, the row fails when any execution failed, and the row is checked again while any execution is pending. A single ARN stored by an earlier version is read as a one-item list. When the ARNs cannot be stored in the agreement, the row error lists them and asks an operator to store them in `executionArn` before the next run. When the agreement has no ARNs, the job always launches a new upgrade, whatever the row error says.
+
+The offboard contract is not confirmed with Cloud Orchestrator yet. The extension assumes the onboard payload shape and accepts both response shapes above. A response that is not a JSON object, or that has no execution ARN, counts as a failed call. The termination order stores every `execution_arn` comma-separated in the `offboardExecutionArn` fulfillment parameter and polls each ARN with Get Deployment Status on every run. The order waits while any execution is `pending` or `running`. The offboarding is complete once all the executions succeeded. When every execution ended and any of them has another status, such as `failed` or an unknown one, the extension clears `offboardExecutionArn`, sends one Teams notification and starts a new offboarding on the next run. When the ARNs cannot be stored, the Teams notification lists them. An order without the `offboardExecutionArn` parameter stops before it calls the API, because it cannot store the ARNs and would start a new offboarding on every run.
 
 While the upgrade API is in development, the extension logs the upgrade request payload and the response status and body at INFO.
 

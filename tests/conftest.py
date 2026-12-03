@@ -382,6 +382,8 @@ def fulfillment_parameters_factory():
         crm_migration_ticket_id="",
         support_discount="",
         service_discount="",
+        crm_commitment_ticket_id="",
+        offboard_execution_arn="",
     ):
         return [
             {
@@ -480,6 +482,14 @@ def fulfillment_parameters_factory():
             {
                 "externalId": FulfillmentParametersEnum.SERVICE_DISCOUNT.value,
                 "value": service_discount,
+            },
+            {
+                "externalId": FulfillmentParametersEnum.CRM_COMMITMENT_TICKET_ID.value,
+                "value": crm_commitment_ticket_id,
+            },
+            {
+                "externalId": FulfillmentParametersEnum.OFFBOARD_EXECUTION_ARN.value,
+                "value": offboard_execution_arn,
             },
         ]
 

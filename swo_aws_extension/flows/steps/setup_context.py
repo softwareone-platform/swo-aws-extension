@@ -1,3 +1,4 @@
+import datetime as dt
 import logging
 from typing import override
 
@@ -21,14 +22,27 @@ from swo_aws_extension.flows.order_utils import (
 )
 from swo_aws_extension.flows.steps.base import BasePhaseStep
 from swo_aws_extension.flows.steps.errors import ConfigurationStepError, UnexpectedStopError
+from swo_aws_extension.flows.termination_detection import load_active_handshakes
 from swo_aws_extension.parameters import (
+    get_offboard_execution_arn,
     get_phase,
+    get_relationship_end_date,
     reset_ordering_parameters_error,
     set_fulfillment_parameter_value,
     set_phase,
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _load_active_handshakes(context: InitialAWSContext) -> None:
+    # The termination detection runs only before the end date is stored or the offboarding starts.
+    if (
+        context.is_termination_order()
+        and not get_relationship_end_date(context.order)
+        and not get_offboard_execution_arn(context.order)
+    ):
+        context.active_handshakes = load_active_handshakes(context, dt.datetime.now(dt.UTC))
 
 
 class SetupContext(BasePhaseStep):
@@ -74,10 +88,14 @@ class SetupContext(BasePhaseStep):
                 f"AWS credentials with error: {error!s}. Please verify that role "
                 f"{apn_role_name} is created",
             ) from error
+        _load_active_handshakes(context)
         logger.info("%s - Next - SetupContext completed successfully", context.order_id)
 
     @override
     def post_step(self, client: MPTClient, context: InitialAWSContext) -> None:
+        # The termination steps decide from the order state, so termination orders get no phase.
+        if context.is_termination_order():
+            return
         phase = get_phase(context.order)
         if not phase:
             next_phase = (

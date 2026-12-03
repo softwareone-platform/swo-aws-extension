@@ -144,3 +144,28 @@ def test_has_open_ticket_returns_false_when_ticket_resolved(
         context.order_id, "TICKET-123"
     )
     assert "Ticket with id TICKET-123 is closed, creating new ticket" in caplog.text
+
+
+def test_create_new_ticket_with_service_type(
+    config, order_factory, fulfillment_parameters_factory, mock_crm_client, ticket_template
+):
+    manager = TicketManager(
+        config=config,
+        ticket_name="Test Ticket",
+        template=ticket_template,
+        service_type="COB type",
+        sub_service="COB sub service",
+    )
+    context = PurchaseContext.from_order_data(
+        order_factory(fulfillment_parameters=fulfillment_parameters_factory())
+    )
+    mock_crm_client.return_value.create_service_request.return_value = {"id": "TICKET-1"}
+
+    manager.create_new_ticket(context, "Summary")  # act
+
+    create_service_request = mock_crm_client.return_value.create_service_request
+    service_request = create_service_request.call_args.args[1]
+    assert (service_request.service_type, service_request.sub_service) == (
+        "COB type",
+        "COB sub service",
+    )
