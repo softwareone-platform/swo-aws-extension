@@ -2,30 +2,24 @@ import pytest
 from freezegun import freeze_time
 from mpt_extension_sdk.mpt_http.wrap_http_error import MPTError
 
-from swo_aws_extension.constants import TerminationPhasesEnum, TerminationScenarioEnum
+from swo_aws_extension.constants import TerminationScenarioEnum
 from swo_aws_extension.flows.order import PurchaseContext
 from swo_aws_extension.flows.steps.crm_tickets.terminate_order import (
     CRMTicketTerminateOrder,
     get_withdrawal_text,
 )
-from swo_aws_extension.flows.steps.errors import (
-    AlreadyProcessedStepError,
-    SkipStepError,
-    UnexpectedStopError,
-)
-from swo_aws_extension.parameters import get_crm_terminate_order_ticket_id, get_termination_phase
+from swo_aws_extension.flows.steps.errors import SkipStepError, UnexpectedStopError
+from swo_aws_extension.parameters import get_crm_terminate_order_ticket_id
 
 
 @pytest.fixture
 def build_context(order_factory, fulfillment_parameters_factory, buyer):
     def factory(
-        termination_phase=TerminationPhasesEnum.CREATE_TERMINATION_TICKET,
         crm_terminate_order_ticket_id="",
         relationship_end_date="2026-10-31T23:59:59.999000+00:00",
     ):
         order = order_factory(
             fulfillment_parameters=fulfillment_parameters_factory(
-                termination_phase=termination_phase,
                 crm_terminate_order_ticket_id=crm_terminate_order_ticket_id,
                 relationship_end_date=relationship_end_date,
             )
@@ -38,15 +32,6 @@ def build_context(order_factory, fulfillment_parameters_factory, buyer):
 
 
 @pytest.fixture
-def mock_update_order(mocker):
-    return mocker.patch(
-        "swo_aws_extension.flows.steps.termination_phase.update_order",
-        autospec=True,
-        side_effect=lambda _client, _order_id, **kwargs: {"parameters": kwargs["parameters"]},
-    )
-
-
-@pytest.fixture
 def mock_base_update_order(mocker):
     return mocker.patch(
         "swo_aws_extension.flows.steps.crm_tickets.base.update_order",
@@ -55,20 +40,18 @@ def mock_base_update_order(mocker):
     )
 
 
-def test_pre_step_skips_other_phase(build_context, config):
-    context = build_context(termination_phase=TerminationPhasesEnum.WAIT_RELATIONSHIP_END)
+@pytest.mark.parametrize(
+    ("parameter_values", "match"),
+    [
+        ({"crm_terminate_order_ticket_id": "TICKET-123"}, "already created"),
+        ({"relationship_end_date": ""}, "no relationship end date"),
+    ],
+)
+def test_pre_step_skips(build_context, config, parameter_values, match):
+    context = build_context(**parameter_values)
 
-    with pytest.raises(SkipStepError):
+    with pytest.raises(SkipStepError, match=match):
         CRMTicketTerminateOrder(config).pre_step(context)
-
-
-def test_pre_step_moves_on_when_ticket_exists(build_context, config):
-    context = build_context(crm_terminate_order_ticket_id="TICKET-123")
-
-    with pytest.raises(AlreadyProcessedStepError):
-        CRMTicketTerminateOrder(config).pre_step(context)
-
-    assert get_termination_phase(context.order) == TerminationPhasesEnum.WAIT_RELATIONSHIP_END
 
 
 def test_pre_step_proceeds_when_no_ticket(build_context, config):
@@ -155,8 +138,7 @@ def test_process_stores_ticket_id_at_once(
     assert (
         mock_base_update_order.call_count,
         get_crm_terminate_order_ticket_id(stored_order),
-        get_termination_phase(stored_order),
-    ) == (1, "TICKET-456", TerminationPhasesEnum.CREATE_TERMINATION_TICKET)
+    ) == (1, "TICKET-456")
 
 
 def test_process_save_error_reports_ticket_id(
@@ -176,20 +158,15 @@ def test_call_with_stored_ticket_skips_creation(
     mocker, build_context, config, mpt_client, mock_crm_client, mock_base_update_order
 ):
     context = build_context(crm_terminate_order_ticket_id="TICKET-123")
-    mocker.patch(
-        "swo_aws_extension.flows.steps.base.update_order",
-        autospec=True,
-        side_effect=lambda _client, _order_id, **kwargs: {"parameters": kwargs["parameters"]},
-    )
     next_step = mocker.MagicMock()
 
     CRMTicketTerminateOrder(config)(mpt_client, context, next_step)  # act
 
     assert (
         mock_crm_client.return_value.create_service_request.called,
-        get_termination_phase(context.order),
+        mock_base_update_order.called,
         next_step.call_count,
-    ) == (False, TerminationPhasesEnum.WAIT_RELATIONSHIP_END, 1)
+    ) == (False, False, 1)
 
 
 def test_process_uses_configured_ticket_values(
@@ -232,9 +209,17 @@ def test_process_without_end_date_and_scenario(
     ) == (True, True, True)
 
 
-def test_post_step_moves_to_wait(build_context, config, mpt_client, mock_update_order):
+def test_call_creates_ticket_and_saves_once(
+    mocker, build_context, config, mpt_client, mock_crm_client, mock_base_update_order
+):
     context = build_context()
+    mock_crm_client.return_value.create_service_request.return_value = {"id": "TICKET-456"}
+    next_step = mocker.MagicMock()
 
-    CRMTicketTerminateOrder(config).post_step(mpt_client, context)  # act
+    CRMTicketTerminateOrder(config)(mpt_client, context, next_step)  # act
 
-    assert get_termination_phase(context.order) == TerminationPhasesEnum.WAIT_RELATIONSHIP_END
+    assert (
+        mock_crm_client.return_value.create_service_request.call_count,
+        mock_base_update_order.call_count,
+        next_step.call_count,
+    ) == (1, 1, 1)

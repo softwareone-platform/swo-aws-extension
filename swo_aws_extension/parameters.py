@@ -782,26 +782,6 @@ def set_offboard_execution_arn(order: dict[str, Any], execution_arns: str) -> di
     return updated_order
 
 
-def get_termination_phase(source: dict[str, Any]) -> str | None:
-    """Get the termination phase from the fulfillment parameter."""
-    fulfillment_param = get_fulfillment_parameter(
-        FulfillmentParametersEnum.TERMINATION_PHASE.value,
-        source,
-    )
-    return fulfillment_param.get("value", None)
-
-
-def set_termination_phase(order: dict[str, Any], phase: str) -> dict[str, Any]:
-    """Set the termination phase on the fulfillment parameters."""
-    updated_order = copy.deepcopy(order)
-    fulfillment_param = get_fulfillment_parameter(
-        FulfillmentParametersEnum.TERMINATION_PHASE.value,
-        updated_order,
-    )
-    fulfillment_param["value"] = phase
-    return updated_order
-
-
 def get_formatted_relationship_end_date(source: dict[str, Any]) -> str:
     """Return the relationship end date of the source as UTC text, or empty when not set."""
     return date_parser.to_str(get_relationship_end_date(source) or "")

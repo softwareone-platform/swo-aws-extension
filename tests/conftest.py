@@ -384,7 +384,6 @@ def fulfillment_parameters_factory():
         service_discount="",
         crm_commitment_ticket_id="",
         offboard_execution_arn="",
-        termination_phase="",
     ):
         return [
             {
@@ -491,10 +490,6 @@ def fulfillment_parameters_factory():
             {
                 "externalId": FulfillmentParametersEnum.OFFBOARD_EXECUTION_ARN.value,
                 "value": offboard_execution_arn,
-            },
-            {
-                "externalId": FulfillmentParametersEnum.TERMINATION_PHASE.value,
-                "value": termination_phase,
             },
         ]
 

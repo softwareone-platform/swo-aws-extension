@@ -9,18 +9,16 @@ from swo_aws_extension.constants import (
     ChannelHandshakeStatusEnum,
     ResponsibilityTransferStatus,
     ServicePeriodTypeEnum,
-    TerminationPhasesEnum,
     TerminationScenarioEnum,
 )
 from swo_aws_extension.flows.order import InitialAWSContext
 from swo_aws_extension.flows.steps.errors import (
-    AlreadyProcessedStepError,
     ScheduleStepError,
     SkipStepError,
     UnexpectedStopError,
 )
 from swo_aws_extension.flows.steps.notice_period import ProcessNoticePeriod
-from swo_aws_extension.parameters import get_relationship_end_date, get_termination_phase
+from swo_aws_extension.parameters import get_relationship_end_date
 
 TRANSFER_ID = "rt-8lr3q6sn"
 JUNE_END = dt.datetime.fromisoformat("2025-06-30T23:59:59.999000+00:00")
@@ -68,13 +66,13 @@ def build_context(
     order_factory, fulfillment_parameters_factory, mock_aws_client, mock_aws_apn_client
 ):
     def factory(
-        termination_phase=TerminationPhasesEnum.PROCESS_NOTICE_PERIOD,
         relationship_end_date="",
         responsibility_transfer_id=TRANSFER_ID,
         handshakes=(),
+        offboard_execution_arn="",
     ):
         terminate_parameters = fulfillment_parameters_factory(
-            termination_phase=termination_phase,
+            offboard_execution_arn=offboard_execution_arn,
             responsibility_transfer_id=responsibility_transfer_id,
             relationship_end_date=relationship_end_date,
             channel_handshake_id="ch-123456",
@@ -90,20 +88,26 @@ def build_context(
     return factory
 
 
-def test_pre_step_skips_other_phase(build_context, config):
-    context = build_context(termination_phase=TerminationPhasesEnum.WAIT_RELATIONSHIP_END)
+@pytest.mark.parametrize(
+    "parameter_values",
+    [
+        {"relationship_end_date": SCHEDULED_END.isoformat()},
+        {"offboard_execution_arn": "arn:aws:states:execution:1"},
+    ],
+)
+def test_pre_step_skips_when_withdrawal_not_pending(build_context, config, parameter_values):
+    context = build_context(**parameter_values)
 
     with pytest.raises(SkipStepError):
         ProcessNoticePeriod(config).pre_step(context)
 
 
-def test_pre_step_skips_when_end_date_saved(build_context, config):
-    context = build_context(relationship_end_date=SCHEDULED_END.isoformat())
+def test_pre_step_skips_when_withdrawal_skipped(build_context, config):
+    context = build_context()
+    context.withdrawal_skipped = True
 
-    with pytest.raises(AlreadyProcessedStepError):
+    with pytest.raises(SkipStepError):
         ProcessNoticePeriod(config).pre_step(context)
-
-    assert get_termination_phase(context.order) == TerminationPhasesEnum.CREATE_TERMINATION_TICKET
 
 
 def test_pre_step_proceeds(build_context, config):
@@ -119,7 +123,7 @@ def test_process_without_transfer_id_goes_to_cleanup(build_context, config, mpt_
 
     ProcessNoticePeriod(config).process(mpt_client, context)  # act
 
-    assert get_termination_phase(context.order) == TerminationPhasesEnum.OFFBOARD_CUSTOMER
+    assert context.withdrawal_skipped is True
 
 
 @freeze_time("2025-06-10 10:00:00")
@@ -133,13 +137,8 @@ def test_process_without_handshake_withdraws_end_of_month(
     mock_aws_client.terminate_responsibility_transfer.assert_called_once_with(
         TRANSFER_ID, end_timestamp=JUNE_END
     )
-    assert (
-        get_relationship_end_date(context.order),
-        get_termination_phase(context.order),
-        context.termination_scenario,
-    ) == (
+    assert (get_relationship_end_date(context.order), context.termination_scenario) == (
         JUNE_END.isoformat(),
-        TerminationPhasesEnum.CREATE_TERMINATION_TICKET,
         TerminationScenarioEnum.NO_COMMITMENT,
     )
 
@@ -265,9 +264,9 @@ def test_process_transfer_state_with_end_date_stores_it(
 
     assert (
         get_relationship_end_date(context.order),
-        get_termination_phase(context.order),
+        context.withdrawal_skipped,
         mock_notify.call_count,
-    ) == (SCHEDULED_END.isoformat(), TerminationPhasesEnum.CREATE_TERMINATION_TICKET, 0)
+    ) == (SCHEDULED_END.isoformat(), False, 0)
 
 
 @freeze_time("2025-06-10 10:00:00")
@@ -284,10 +283,7 @@ def test_process_transfer_state_declined_goes_to_cleanup(
 
     ProcessNoticePeriod(config).process(mpt_client, context)  # act
 
-    assert (get_termination_phase(context.order), mock_notify.call_count) == (
-        TerminationPhasesEnum.OFFBOARD_CUSTOMER,
-        1,
-    )
+    assert (context.withdrawal_skipped, mock_notify.call_count) == (True, 1)
 
 
 @freeze_time("2025-06-10 10:00:00")

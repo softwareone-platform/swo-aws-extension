@@ -13,7 +13,6 @@ logger = logging.getLogger(__name__)
 _MIGRATION_ID = "20261202120000_termination_parameters"
 _CRM_COMMITMENT_TICKET_ID_EXTERNAL_ID = "crmCommitmentTicketId"
 _OFFBOARD_EXECUTION_ARN_EXTERNAL_ID = "offboardExecutionArn"
-_TERMINATION_PHASE_EXTERNAL_ID = "terminationPhase"
 _AGREEMENT_STATUSES = ("Active", "Updating")
 
 _crm_commitment_ticket_id_parameter = {
@@ -52,42 +51,9 @@ _offboard_execution_arn_parameter = {
     "status": "Active",
 }
 
-_termination_phase_parameter = {
-    "name": "Termination phase",
-    "scope": "Agreement",
-    "phase": "Fulfillment",
-    "context": "None",
-    "description": "Termination phase",
-    "multiple": False,
-    "externalId": _TERMINATION_PHASE_EXTERNAL_ID,
-    "displayOrder": 200,
-    "constraints": {"hidden": False, "readonly": False, "required": False},
-    "options": {
-        "placeholderText": "Termination phase",
-        "description": "Termination phase",
-        "hintText": "Termination phase",
-        "optionsList": [
-            {"label": "Process Fixed Commitment", "value": "processFixedCommitment"},
-            {"label": "Process Notice Period", "value": "processNoticePeriod"},
-            {"label": "Create Termination Ticket", "value": "createTerminationTicket"},
-            {"label": "Wait Relationship End", "value": "waitRelationshipEnd"},
-            {"label": "Offboard Customer", "value": "offboardCustomer"},
-            {
-                "label": "Delete Partner Central Relationship",
-                "value": "deletePartnerCentralRelationship",
-            },
-            {"label": "Delete Billing Group", "value": "deleteBillingGroup"},
-            {"label": "Complete Termination", "value": "completeTermination"},
-        ],
-    },
-    "type": "DropDown",
-    "status": "Active",
-}
-
 _new_parameters = (
     _crm_commitment_ticket_id_parameter,
     _offboard_execution_arn_parameter,
-    _termination_phase_parameter,
 )
 
 

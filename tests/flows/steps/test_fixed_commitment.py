@@ -7,18 +7,16 @@ from swo_aws_extension.constants import (
     ChannelHandshakeStatusEnum,
     ResponsibilityTransferStatus,
     ServicePeriodTypeEnum,
-    TerminationPhasesEnum,
     TerminationScenarioEnum,
 )
 from swo_aws_extension.flows.order import InitialAWSContext
 from swo_aws_extension.flows.steps.errors import (
-    AlreadyProcessedStepError,
     ScheduleStepError,
     SkipStepError,
     UnexpectedStopError,
 )
 from swo_aws_extension.flows.steps.fixed_commitment import ProcessFixedCommitment
-from swo_aws_extension.parameters import get_relationship_end_date, get_termination_phase
+from swo_aws_extension.parameters import get_relationship_end_date
 
 TRANSFER_ID = "rt-8lr3q6sn"
 COMMITMENT_END = dt.datetime.fromisoformat("2026-01-01T00:00:00+00:00")
@@ -59,15 +57,15 @@ def build_context(
     order_factory, fulfillment_parameters_factory, mock_aws_client, mock_aws_apn_client
 ):
     def factory(
-        termination_phase=TerminationPhasesEnum.PROCESS_FIXED_COMMITMENT,
         transfer_status=ResponsibilityTransferStatus.ACCEPTED,
         scheduled_end=None,
         relationship_end_date="",
         responsibility_transfer_id=TRANSFER_ID,
         handshakes=(),
+        offboard_execution_arn="",
     ):
         fixed_commitment_parameters = fulfillment_parameters_factory(
-            termination_phase=termination_phase,
+            offboard_execution_arn=offboard_execution_arn,
             responsibility_transfer_id=responsibility_transfer_id,
             relationship_end_date=relationship_end_date,
             relationship_id="rel-123456",
@@ -90,20 +88,18 @@ def build_context(
     return factory
 
 
-def test_pre_step_skips_other_phase(build_context, config):
-    context = build_context(termination_phase=TerminationPhasesEnum.PROCESS_NOTICE_PERIOD)
+@pytest.mark.parametrize(
+    "parameter_values",
+    [
+        {"relationship_end_date": SCHEDULED_END.isoformat()},
+        {"offboard_execution_arn": "arn:aws:states:execution:1"},
+    ],
+)
+def test_pre_step_skips_when_withdrawal_not_pending(build_context, config, parameter_values):
+    context = build_context(**parameter_values)
 
     with pytest.raises(SkipStepError):
         ProcessFixedCommitment(config).pre_step(context)
-
-
-def test_pre_step_skips_when_end_date_saved(build_context, config):
-    context = build_context(relationship_end_date=SCHEDULED_END.isoformat())
-
-    with pytest.raises(AlreadyProcessedStepError):
-        ProcessFixedCommitment(config).pre_step(context)
-
-    assert get_termination_phase(context.order) == TerminationPhasesEnum.PROCESS_NOTICE_PERIOD
 
 
 def test_pre_step_proceeds(build_context, config):
@@ -119,7 +115,7 @@ def test_process_without_transfer_id_goes_to_cleanup(build_context, config, mpt_
 
     ProcessFixedCommitment(config).process(mpt_client, context)  # act
 
-    assert get_termination_phase(context.order) == TerminationPhasesEnum.OFFBOARD_CUSTOMER
+    assert context.withdrawal_skipped is True
 
 
 def test_process_keeps_scheduled_end(
@@ -131,14 +127,14 @@ def test_process_keeps_scheduled_end(
 
     assert (
         get_relationship_end_date(context.order),
-        get_termination_phase(context.order),
         context.termination_scenario,
+        context.withdrawal_skipped,
         mock_aws_apn_client.get_channel_handshakes_by_resource.called,
         mock_request_commitment_removal.called,
     ) == (
         SCHEDULED_END.isoformat(),
-        TerminationPhasesEnum.CREATE_TERMINATION_TICKET,
         TerminationScenarioEnum.END_DATE_ALREADY_SCHEDULED,
+        False,
         False,
         False,
     )
@@ -152,9 +148,9 @@ def test_process_transfer_not_accepted_goes_to_cleanup(
     ProcessFixedCommitment(config).process(mpt_client, context)  # act
 
     assert (
-        get_termination_phase(context.order),
+        context.withdrawal_skipped,
         mock_aws_apn_client.get_channel_handshakes_by_resource.called,
-    ) == (TerminationPhasesEnum.OFFBOARD_CUSTOMER, False)
+    ) == (True, False)
 
 
 @pytest.mark.parametrize(
@@ -180,8 +176,9 @@ def test_process_active_commitment_requests_removal_and_waits(
 
     assert (
         mock_request_commitment_removal.call_count,
-        get_termination_phase(context.order),
-    ) == (1, TerminationPhasesEnum.PROCESS_FIXED_COMMITMENT)
+        get_relationship_end_date(context.order),
+        context.withdrawal_skipped,
+    ) == (1, "", False)
 
 
 def test_process_handshakes_not_loaded_stops(
@@ -193,10 +190,7 @@ def test_process_handshakes_not_loaded_stops(
     with pytest.raises(UnexpectedStopError, match="not loaded"):
         ProcessFixedCommitment(config).process(mpt_client, context)
 
-    assert (
-        mock_request_commitment_removal.called,
-        get_termination_phase(context.order),
-    ) == (False, TerminationPhasesEnum.PROCESS_FIXED_COMMITMENT)
+    assert mock_request_commitment_removal.called is False
 
 
 @pytest.mark.parametrize(
@@ -212,7 +206,7 @@ def test_process_handshakes_not_loaded_stops(
     ],
 )
 @freeze_time("2025-06-10 10:00:00")
-def test_process_without_active_commitment_moves_to_notice_period(  # noqa: WPS211
+def test_process_without_active_commitment_continues(  # noqa: WPS211
     build_context,
     config,
     mpt_client,
@@ -226,11 +220,11 @@ def test_process_without_active_commitment_moves_to_notice_period(  # noqa: WPS2
     ProcessFixedCommitment(config).process(mpt_client, context)  # act
 
     assert (
-        get_termination_phase(context.order),
+        context.withdrawal_skipped,
         mock_request_commitment_removal.called,
         mock_aws_client.terminate_responsibility_transfer.called,
         mock_aws_apn_client.get_channel_handshakes_by_resource.called,
-    ) == (TerminationPhasesEnum.PROCESS_NOTICE_PERIOD, False, False, False)
+    ) == (False, False, False, False)
 
 
 def test_post_step_saves_parameters(build_context, config, mpt_client, mock_update_order):

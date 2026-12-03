@@ -8,29 +8,22 @@ from mpt_extension_sdk.mpt_http.mpt import update_order
 from swo_aws_extension.constants import (
     ResponsibilityTransferStatus,
     ServicePeriodTypeEnum,
-    TerminationPhasesEnum,
 )
 from swo_aws_extension.flows.order import InitialAWSContext
 from swo_aws_extension.flows.steps.base import BasePhaseStep
 from swo_aws_extension.flows.steps.crm_tickets.commitment_removal import request_commitment_removal
-from swo_aws_extension.flows.steps.errors import AlreadyProcessedStepError, ScheduleStepError
-from swo_aws_extension.flows.steps.termination_phase import (
-    check_termination_phase,
-    move_to_termination_phase,
-)
+from swo_aws_extension.flows.steps.errors import ScheduleStepError
 from swo_aws_extension.flows.termination_detection import (
     get_loaded_active_handshakes,
     select_active_service_period,
 )
 from swo_aws_extension.flows.termination_utils import (
+    check_withdrawal_pending,
     get_responsibility_transfer,
     skip_to_cleanup,
     store_scheduled_end_date,
 )
-from swo_aws_extension.parameters import (
-    get_relationship_end_date,
-    get_responsibility_transfer_id,
-)
+from swo_aws_extension.parameters import get_responsibility_transfer_id
 
 logger = logging.getLogger(__name__)
 
@@ -43,15 +36,8 @@ class ProcessFixedCommitment(BasePhaseStep):
 
     @override
     def pre_step(self, context: InitialAWSContext) -> None:
-        """Skip the step outside its phase or when the relationship end date is stored."""
-        check_termination_phase(context, TerminationPhasesEnum.PROCESS_FIXED_COMMITMENT)
-        saved_end_date = get_relationship_end_date(context.order)
-        if saved_end_date:
-            move_to_termination_phase(context, TerminationPhasesEnum.PROCESS_NOTICE_PERIOD)
-            raise AlreadyProcessedStepError(
-                f"{context.order_id} - Next - Responsibility transfer end date already "
-                f"known: {saved_end_date}."
-            )
+        """Skip the step when the end date is stored or the offboarding started."""
+        check_withdrawal_pending(context)
 
     @override
     def process(self, client: MPTClient, context: InitialAWSContext) -> None:
@@ -71,7 +57,6 @@ class ProcessFixedCommitment(BasePhaseStep):
                 f" {service_period.handshake_id} is active until {service_period.end_date}."
             )
         logger.info("%s - No active fixed commitment handshake", context.order_id)
-        move_to_termination_phase(context, TerminationPhasesEnum.PROCESS_NOTICE_PERIOD)
 
     @override
     def post_step(self, client: MPTClient, context: InitialAWSContext) -> None:

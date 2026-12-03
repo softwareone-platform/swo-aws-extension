@@ -153,7 +153,8 @@ purchase_migration = Pipeline(
     CompleteOrder(config),
 )
 
-# Termination orders track their step in the terminationPhase parameter, not in phase.
+# Termination orders store no phase. Each step decides from the order state and from AWS
+# whether to act, so each run can start again at the first step.
 # The order waits while a fixed commitment handshake is active, then withdraws the billing
 # transfer at the end date of the notice period, tells COB and waits for that date. Then it
 # offboards the customer from Cloud Orchestrator, deletes the Partner Central relationship

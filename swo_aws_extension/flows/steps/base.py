@@ -1,12 +1,13 @@
 import logging
 from abc import ABC, abstractmethod
 from collections.abc import Callable
-from typing import Any
+from typing import Any, override
 
 from mpt_extension_sdk.flows.pipeline import Step
 from mpt_extension_sdk.mpt_http.base import MPTClient
 from mpt_extension_sdk.mpt_http.mpt import update_order
 
+from swo_aws_extension.config import Config
 from swo_aws_extension.flows.order import InitialAWSContext
 from swo_aws_extension.flows.order_utils import (
     switch_order_status_to_failed,
@@ -113,3 +114,18 @@ class BasePhaseStep(Step, ABC):
             switch_order_status_to_failed(self._client, context, fail_error)
             return False
         return True
+
+
+class BaseTerminationStep(BasePhaseStep, ABC):
+    """Termination step that decides from the order, the agreement and AWS whether to act."""
+
+    def __init__(self, config: Config) -> None:
+        self._config = config
+
+    @override
+    def pre_step(self, context: InitialAWSContext) -> None:
+        """Run the step on each run: the process decides whether to act."""
+
+    @override
+    def post_step(self, client: MPTClient, context: InitialAWSContext) -> None:
+        """Save nothing: the process stores the state that it changes."""

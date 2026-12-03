@@ -15,7 +15,6 @@ from swo_aws_extension.constants import (
     OrderProcessingTemplateEnum,
     PhasesEnum,
     ServicePeriodTypeEnum,
-    TerminationPhasesEnum,
 )
 from swo_aws_extension.flows.order import PurchaseContext
 from swo_aws_extension.flows.steps.setup_context import SetupContext
@@ -24,7 +23,6 @@ from swo_aws_extension.parameters import (
     get_mpa_account_id,
     get_ordering_parameter,
     get_phase,
-    get_termination_phase,
 )
 
 
@@ -538,76 +536,31 @@ def test_reset_ordering_parameter_error_on_master_payer_id(
     next_step_mock.assert_called_once_with(mpt_client_mock, context)
 
 
-@pytest.mark.parametrize(
-    ("termination_phase", "expected_termination_phase", "expected_updates"),
-    [
-        ("", TerminationPhasesEnum.PROCESS_FIXED_COMMITMENT, 1),
-        (
-            TerminationPhasesEnum.WAIT_RELATIONSHIP_END.value,
-            TerminationPhasesEnum.WAIT_RELATIONSHIP_END,
-            0,
-        ),
-    ],
-)
-def test_init_termination_phase(
-    mocker,
-    config,
-    order_factory,
-    fulfillment_parameters_factory,
-    termination_phase,
-    expected_termination_phase,
-    expected_updates,
-):
-    mpt_client_mock = mocker.MagicMock(spec=MPTClient)
-    next_step_mock = mocker.MagicMock(spec=Step)
-    mocker.patch("swo_aws_extension.flows.steps.setup_context.AWSClient")
-    mocker.patch("swo_aws_extension.flows.steps.setup_context.update_processing_template")
-    order = order_factory(
-        order_type="Termination",
-        fulfillment_parameters=fulfillment_parameters_factory(
-            phase=PhasesEnum.COMPLETED.value, termination_phase=termination_phase
-        ),
-    )
-    update_order_mock = mocker.patch(
-        "swo_aws_extension.flows.steps.setup_context.update_order",
-        side_effect=lambda _client, _order_id, **kwargs: {**order, **kwargs},
-    )
-    context = PurchaseContext.from_order_data(order)
-    step = SetupContext(config)
-
-    step(mpt_client_mock, context, next_step_mock)  # act
-
-    assert (
-        get_termination_phase(context.order),
-        get_phase(context.order),
-        update_order_mock.call_count,
-    ) == (expected_termination_phase, PhasesEnum.COMPLETED, expected_updates)
-
-
-def test_termination_phase_parameter_missing(
+def test_termination_order_gets_no_phase(
     mocker, config, order_factory, fulfillment_parameters_factory
 ):
     mpt_client_mock = mocker.MagicMock(spec=MPTClient)
     next_step_mock = mocker.MagicMock(spec=Step)
     mocker.patch("swo_aws_extension.flows.steps.setup_context.AWSClient")
+    mocker.patch("swo_aws_extension.flows.steps.setup_context.update_processing_template")
+    mocker.patch("swo_aws_extension.flows.steps.setup_context._paginated", return_value=[])
     update_order_mock = mocker.patch("swo_aws_extension.flows.steps.setup_context.update_order")
-    notify_mock = mocker.patch("swo_aws_extension.flows.steps.base.notify_one_time_error")
-    fulfillment_parameters = [
-        parameter
-        for parameter in fulfillment_parameters_factory(phase=PhasesEnum.COMPLETED.value)
-        if parameter["externalId"] != FulfillmentParametersEnum.TERMINATION_PHASE.value
-    ]
-    order = order_factory(order_type="Termination", fulfillment_parameters=fulfillment_parameters)
+    order = order_factory(
+        order_type="Termination",
+        fulfillment_parameters=fulfillment_parameters_factory(
+            relationship_end_date="2025-08-31T23:59:59+00:00"
+        ),
+    )
     context = PurchaseContext.from_order_data(order)
     step = SetupContext(config)
 
     step(mpt_client_mock, context, next_step_mock)  # act
 
     assert (
-        notify_mock.call_args.args[0],
+        get_phase(context.order),
         update_order_mock.call_count,
         next_step_mock.call_count,
-    ) == ("Termination phase parameter missing", 0, 0)
+    ) == ("", 0, 1)
 
 
 def test_init_template_skipped_for_change_order(
@@ -646,16 +599,16 @@ PENDING_NOTICE_HANDSHAKE = MappingProxyType({**ACTIVE_NOTICE_HANDSHAKE, "status"
 
 @pytest.fixture
 def build_handshakes_context(mocker, order_factory, fulfillment_parameters_factory):
-    def factory(order_type="Termination", relationship_end_date=""):
+    def factory(order_type="Termination", relationship_end_date="", offboard_execution_arn=""):
         mocker.patch("swo_aws_extension.flows.steps.setup_context.update_processing_template")
         mocker.patch("swo_aws_extension.flows.steps.setup_context.update_order")
         order = order_factory(
             order_type=order_type,
             fulfillment_parameters=fulfillment_parameters_factory(
                 phase=PhasesEnum.COMPLETED.value,
-                termination_phase=TerminationPhasesEnum.PROCESS_FIXED_COMMITMENT.value,
                 relationship_id="rel-123456",
                 relationship_end_date=relationship_end_date,
+                offboard_execution_arn=offboard_execution_arn,
             ),
         )
         return PurchaseContext.from_order_data(order)
@@ -686,16 +639,23 @@ def test_setup_context_loads_active_handshakes(
 
 
 @pytest.mark.parametrize(
-    ("order_type", "relationship_end_date"),
+    ("order_type", "relationship_end_date", "offboard_execution_arn"),
     [
-        ("Termination", "2025-08-31T23:59:59+00:00"),
-        ("Purchase", ""),
+        ("Termination", "2025-08-31T23:59:59+00:00", ""),
+        ("Termination", "", "arn:aws:states:execution:1"),
+        ("Purchase", "", ""),
     ],
 )
-def test_setup_context_skips_active_handshakes(
-    mocker, config, build_handshakes_context, mock_apn_client, order_type, relationship_end_date
+def test_setup_context_skips_active_handshakes(  # noqa: WPS211
+    mocker,
+    config,
+    build_handshakes_context,
+    mock_apn_client,
+    order_type,
+    relationship_end_date,
+    offboard_execution_arn,
 ):
-    context = build_handshakes_context(order_type, relationship_end_date)
+    context = build_handshakes_context(order_type, relationship_end_date, offboard_execution_arn)
     mocker.patch(
         "swo_aws_extension.flows.steps.setup_context._paginated",
         return_value=[],

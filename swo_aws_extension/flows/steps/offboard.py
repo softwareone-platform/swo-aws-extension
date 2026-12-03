@@ -7,22 +7,16 @@ from mpt_extension_sdk.mpt_http.mpt import update_order
 from mpt_extension_sdk.mpt_http.wrap_http_error import MPTError
 
 from swo_aws_extension.aws.errors import AWSError
-from swo_aws_extension.constants import (
-    DeploymentStatusEnum,
-    FulfillmentParametersEnum,
-    TerminationPhasesEnum,
-)
+from swo_aws_extension.constants import DeploymentStatusEnum, FulfillmentParametersEnum
 from swo_aws_extension.flows.cloud_orchestrator_utils import (
     check_onboard_status,
     get_offboard_request,
     offboard,
 )
 from swo_aws_extension.flows.order import InitialAWSContext
+from swo_aws_extension.flows.steps.base import BaseTerminationStep
 from swo_aws_extension.flows.steps.errors import ScheduleStepError, UnexpectedStopError
-from swo_aws_extension.flows.steps.termination_phase import (
-    TerminationPhaseStep,
-    build_cleanup_error,
-)
+from swo_aws_extension.flows.termination_utils import build_cleanup_error
 from swo_aws_extension.parameters import (
     get_billing_group_arn,
     get_mpa_account_id,
@@ -49,16 +43,14 @@ def _delete_relationship(context: InitialAWSContext, relationship_id: str) -> bo
     return apn_client.delete_relationship_in_partner_central(pma_identifier, relationship_id)
 
 
-class OffboardCustomer(TerminationPhaseStep):
+class OffboardCustomer(BaseTerminationStep):
     """Offboards the customer in Cloud Orchestrator and waits until the offboarding ends."""
 
-    phase = TerminationPhasesEnum.OFFBOARD_CUSTOMER
-    next_phase = TerminationPhasesEnum.DELETE_PARTNER_CENTRAL_RELATIONSHIP
     step_name = "Cloud Orchestrator offboard"
 
     @override
     def process(self, client: MPTClient, context: InitialAWSContext) -> None:
-        """Start the offboarding, or check the executions of the stored offboarding."""
+        """Start the offboarding, or wait until the stored executions succeed."""
         stored_execution_arns = get_offboard_execution_arn(context.order)
         if stored_execution_arns:
             self._check_offboard(client, context, stored_execution_arns.split(","))
@@ -136,16 +128,14 @@ class OffboardCustomer(TerminationPhaseStep):
             ) from error
 
 
-class DeletePartnerCentralRelationship(TerminationPhaseStep):
+class DeletePartnerCentralRelationship(BaseTerminationStep):
     """Deletes the Partner Central relationship of the customer."""
 
-    phase = TerminationPhasesEnum.DELETE_PARTNER_CENTRAL_RELATIONSHIP
-    next_phase = TerminationPhasesEnum.DELETE_BILLING_GROUP
     step_name = "Partner Central DeleteRelationship"
 
     @override
     def process(self, client: MPTClient, context: InitialAWSContext) -> None:
-        """Delete the relationship in `relationshipId`, if the order has one."""
+        """Delete the relationship in `relationshipId`. A relationship not found is done."""
         relationship_id = get_relationship_id(context.order)
         if not relationship_id:
             logger.info("%s - No Partner Central relationship to delete", context.order_id)
@@ -162,16 +152,14 @@ class DeletePartnerCentralRelationship(TerminationPhaseStep):
         )
 
 
-class DeleteBillingGroup(TerminationPhaseStep):
+class DeleteBillingGroup(BaseTerminationStep):
     """Deletes the Billing Conductor billing group of the customer."""
 
-    phase = TerminationPhasesEnum.DELETE_BILLING_GROUP
-    next_phase = TerminationPhasesEnum.COMPLETE_TERMINATION
     step_name = "Billing Conductor DeleteBillingGroup"
 
     @override
     def process(self, client: MPTClient, context: InitialAWSContext) -> None:
-        """Delete the billing group in `billingGroupArn`, if the order has one."""
+        """Delete the billing group in `billingGroupArn`. A group not listed is done."""
         billing_group_arn = get_billing_group_arn(context.order)
         if not billing_group_arn:
             logger.info("%s - No billing group to delete", context.order_id)

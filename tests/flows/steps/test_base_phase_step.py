@@ -3,7 +3,7 @@ from mpt_extension_sdk.flows.pipeline import Step
 from mpt_extension_sdk.mpt_http.base import MPTClient
 
 from swo_aws_extension.flows.order import InitialAWSContext, PurchaseContext
-from swo_aws_extension.flows.steps.base import BasePhaseStep
+from swo_aws_extension.flows.steps.base import BasePhaseStep, BaseTerminationStep
 from swo_aws_extension.flows.steps.errors import (
     AlreadyProcessedStepError,
     ConfigurationStepError,
@@ -148,3 +148,24 @@ def test_post_step_and_next_step(mocker, initial_context):
     _, next_step = _run_step(mocker, step, initial_context)  # act
 
     next_step.assert_called_once()
+
+
+class DummyTerminationStep(BaseTerminationStep):
+    def process(self, client: MPTClient, context: InitialAWSContext) -> None:
+        context.termination_scenario = "processed"
+
+
+def test_termination_step_runs_process_and_next_step(mocker, initial_context, config):
+    mock_update_order = mocker.patch(
+        "swo_aws_extension.flows.steps.base.update_order", autospec=True
+    )
+
+    _client, next_step = _run_step(  # act
+        mocker, DummyTerminationStep(config), initial_context
+    )
+
+    assert (
+        initial_context.termination_scenario,
+        next_step.call_count,
+        mock_update_order.called,
+    ) == ("processed", 1, False)

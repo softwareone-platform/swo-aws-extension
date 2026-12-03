@@ -13,34 +13,23 @@ from swo_aws_extension.aws.errors import (
 )
 from swo_aws_extension.constants import (
     INVALID_RESPONSIBILITY_TRANSFER_STATUS,
-    TerminationPhasesEnum,
     TerminationScenarioEnum,
 )
 from swo_aws_extension.flows.order import InitialAWSContext
 from swo_aws_extension.flows.steps.base import BasePhaseStep
-from swo_aws_extension.flows.steps.errors import (
-    AlreadyProcessedStepError,
-    ScheduleStepError,
-    UnexpectedStopError,
-)
-from swo_aws_extension.flows.steps.termination_phase import (
-    check_termination_phase,
-    move_to_termination_phase,
-)
+from swo_aws_extension.flows.steps.errors import ScheduleStepError, UnexpectedStopError
 from swo_aws_extension.flows.termination_detection import (
     calculate_relationship_end_date,
     get_loaded_active_handshakes,
 )
 from swo_aws_extension.flows.termination_utils import (
+    check_withdrawal_pending,
     get_responsibility_transfer,
     skip_to_cleanup,
     store_relationship_end_date,
     store_scheduled_end_date,
 )
-from swo_aws_extension.parameters import (
-    get_relationship_end_date,
-    get_responsibility_transfer_id,
-)
+from swo_aws_extension.parameters import get_responsibility_transfer_id
 from swo_aws_extension.swo.notifications.teams import notify_one_time_error
 
 logger = logging.getLogger(__name__)
@@ -70,15 +59,8 @@ class ProcessNoticePeriod(BasePhaseStep):
 
     @override
     def pre_step(self, context: InitialAWSContext) -> None:
-        """Skip the step outside its phase or when the relationship end date is stored."""
-        check_termination_phase(context, TerminationPhasesEnum.PROCESS_NOTICE_PERIOD)
-        saved_end_date = get_relationship_end_date(context.order)
-        if saved_end_date:
-            move_to_termination_phase(context, TerminationPhasesEnum.CREATE_TERMINATION_TICKET)
-            raise AlreadyProcessedStepError(
-                f"{context.order_id} - Next - Responsibility transfer end date already "
-                f"known: {saved_end_date}."
-            )
+        """Skip the step when the end date is stored or the order skips the withdrawal."""
+        check_withdrawal_pending(context)
 
     @override
     def process(self, client: MPTClient, context: InitialAWSContext) -> None:

@@ -1,13 +1,8 @@
 import pytest
 from freezegun import freeze_time
 
-from swo_aws_extension.constants import TerminationPhasesEnum
 from swo_aws_extension.flows.order import InitialAWSContext
-from swo_aws_extension.flows.steps.errors import (
-    ScheduleStepError,
-    SkipStepError,
-    UnexpectedStopError,
-)
+from swo_aws_extension.flows.steps.errors import ScheduleStepError, UnexpectedStopError
 from swo_aws_extension.flows.steps.wait_terminate_responsibility_transfer import (
     WaitTerminateResponsibilityTransferStep,
 )
@@ -19,25 +14,23 @@ def _build_context(
     order_factory,
     fulfillment_parameters_factory,
     relationship_end_date=END_DATE,
-    termination_phase=TerminationPhasesEnum.WAIT_RELATIONSHIP_END,
+    offboard_execution_arn="",
 ):
     order = order_factory(
         fulfillment_parameters=fulfillment_parameters_factory(
-            termination_phase=termination_phase, relationship_end_date=relationship_end_date
+            relationship_end_date=relationship_end_date,
+            offboard_execution_arn=offboard_execution_arn,
         )
     )
     return InitialAWSContext.from_order_data(order)
 
 
-def test_pre_step_skips_other_phase(order_factory, fulfillment_parameters_factory, config):
-    context = _build_context(
-        order_factory,
-        fulfillment_parameters_factory,
-        termination_phase=TerminationPhasesEnum.OFFBOARD_CUSTOMER,
-    )
+def test_pre_step_proceeds(order_factory, fulfillment_parameters_factory, config):
+    context = _build_context(order_factory, fulfillment_parameters_factory)
 
-    with pytest.raises(SkipStepError):
-        WaitTerminateResponsibilityTransferStep(config).pre_step(context)
+    result = WaitTerminateResponsibilityTransferStep(config).pre_step(context)
+
+    assert result is None
 
 
 @freeze_time("2025-06-15 00:00:00")
@@ -70,3 +63,44 @@ def test_process_without_end_date_stops(
 
     with pytest.raises(UnexpectedStopError):
         WaitTerminateResponsibilityTransferStep(config).process(mpt_client, context)
+
+
+def test_process_cleanup_without_end_date_continues(
+    order_factory, fulfillment_parameters_factory, config, mpt_client
+):
+    context = _build_context(
+        order_factory, fulfillment_parameters_factory, relationship_end_date=""
+    )
+    context.withdrawal_skipped = True
+
+    result = WaitTerminateResponsibilityTransferStep(config).process(mpt_client, context)
+
+    assert result is None
+
+
+def test_process_offboard_started_without_end_date_continues(
+    order_factory, fulfillment_parameters_factory, config, mpt_client
+):
+    context = _build_context(
+        order_factory,
+        fulfillment_parameters_factory,
+        relationship_end_date="",
+        offboard_execution_arn="arn:aws:states:execution:1",
+    )
+
+    result = WaitTerminateResponsibilityTransferStep(config).process(mpt_client, context)
+
+    assert result is None
+
+
+def test_post_step_saves_nothing(
+    mocker, order_factory, fulfillment_parameters_factory, config, mpt_client
+):
+    mock_update_order = mocker.patch(
+        "swo_aws_extension.flows.steps.base.update_order", autospec=True
+    )
+    context = _build_context(order_factory, fulfillment_parameters_factory)
+
+    WaitTerminateResponsibilityTransferStep(config).post_step(mpt_client, context)  # act
+
+    assert mock_update_order.called is False

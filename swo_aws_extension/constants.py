@@ -94,19 +94,6 @@ class PhasesEnum(StrEnum):
     COMPLETED = "completed"
 
 
-class TerminationPhasesEnum(StrEnum):
-    """Termination order phases, stored in the terminationPhase fulfillment parameter."""
-
-    PROCESS_FIXED_COMMITMENT = "processFixedCommitment"
-    PROCESS_NOTICE_PERIOD = "processNoticePeriod"
-    CREATE_TERMINATION_TICKET = "createTerminationTicket"
-    WAIT_RELATIONSHIP_END = "waitRelationshipEnd"
-    OFFBOARD_CUSTOMER = "offboardCustomer"
-    DELETE_PARTNER_CENTRAL_RELATIONSHIP = "deletePartnerCentralRelationship"
-    DELETE_BILLING_GROUP = "deleteBillingGroup"
-    COMPLETE_TERMINATION = "completeTermination"
-
-
 class TerminationScenarioEnum(StrEnum):
     """How the termination order got the relationship end date."""
 
@@ -170,7 +157,6 @@ class FulfillmentParametersEnum(StrEnum):
     PLS_CHARGE_PERCENTAGE = "plsChargePercentage"
     CRM_COMMITMENT_TICKET_ID = "crmCommitmentTicketId"
     OFFBOARD_EXECUTION_ARN = "offboardExecutionArn"
-    TERMINATION_PHASE = "terminationPhase"
 
 
 class OrderProcessingTemplateEnum(StrEnum):

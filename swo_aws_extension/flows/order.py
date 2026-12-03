@@ -28,6 +28,7 @@ class InitialAWSContext(BaseContext):  # noqa: WPS214
     bootstrap_roles_status: dict | None = None
     termination_scenario: str | None = None
     active_handshakes: list[dict] | None = None
+    withdrawal_skipped: bool = False
 
     @property
     def pm_account_id(self):

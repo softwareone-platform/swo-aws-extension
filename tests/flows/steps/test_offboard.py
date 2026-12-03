@@ -4,7 +4,6 @@ import pytest
 from mpt_extension_sdk.mpt_http.wrap_http_error import MPTError
 
 from swo_aws_extension.aws.errors import AWSError
-from swo_aws_extension.constants import TerminationPhasesEnum
 from swo_aws_extension.flows.order import InitialAWSContext
 from swo_aws_extension.flows.steps.errors import ScheduleStepError, UnexpectedStopError
 from swo_aws_extension.flows.steps.offboard import (
@@ -161,10 +160,11 @@ def test_offboard_status_error_stops(build_context, config, mpt_client, mock_che
         OffboardCustomer(config).process(mpt_client, context)
 
 
-def test_delete_relationship(build_context, config, mpt_client, mock_aws_apn_client):
+@pytest.mark.parametrize("is_found", [True, False])
+def test_delete_relationship(build_context, config, mpt_client, mock_aws_apn_client, is_found):
     context = build_context(relationship_id="rel-1")
     mock_aws_apn_client.get_program_management_id_by_account.return_value = "pma-1"
-    mock_aws_apn_client.delete_relationship_in_partner_central.return_value = True
+    mock_aws_apn_client.delete_relationship_in_partner_central.return_value = is_found
 
     DeletePartnerCentralRelationship(config).process(mpt_client, context)  # act
 
@@ -202,9 +202,10 @@ def test_delete_relationship_error_stops(build_context, config, mpt_client, mock
         DeletePartnerCentralRelationship(config).process(mpt_client, context)
 
 
-def test_delete_billing_group(build_context, config, mpt_client, mock_aws_client):
+@pytest.mark.parametrize("is_listed", [True, False])
+def test_delete_billing_group(build_context, config, mpt_client, mock_aws_client, is_listed):
     context = build_context(billing_group_arn="arn:bg")
-    mock_aws_client.delete_billing_group.return_value = True
+    mock_aws_client.delete_billing_group.return_value = is_listed
 
     DeleteBillingGroup(config).process(mpt_client, context)  # act
 
@@ -227,14 +228,19 @@ def test_delete_billing_group_error_stops(build_context, config, mpt_client, moc
         DeleteBillingGroup(config).process(mpt_client, context)
 
 
-def test_cleanup_step_moves_to_next_phase(mocker, build_context, config, mpt_client):
-    context = build_context(termination_phase=TerminationPhasesEnum.DELETE_BILLING_GROUP)
-    mock_save = mocker.patch(
-        "swo_aws_extension.flows.steps.termination_phase.save_termination_phase", autospec=True
+def test_cleanup_step_continues_without_saving(
+    mocker, build_context, config, mpt_client, mock_aws_client, mock_update_order
+):
+    context = build_context(billing_group_arn="arn:bg")
+    mock_base_update_order = mocker.patch(
+        "swo_aws_extension.flows.steps.base.update_order", autospec=True
     )
+    next_step = mocker.MagicMock()
 
-    DeleteBillingGroup(config).post_step(mpt_client, context)  # act
+    DeleteBillingGroup(config)(mpt_client, context, next_step)  # act
 
-    mock_save.assert_called_once_with(
-        mpt_client, context, TerminationPhasesEnum.COMPLETE_TERMINATION
-    )
+    assert (
+        next_step.call_count,
+        mock_update_order.called,
+        mock_base_update_order.called,
+    ) == (1, False, False)

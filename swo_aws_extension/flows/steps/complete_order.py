@@ -5,17 +5,11 @@ from mpt_extension_sdk.mpt_http.base import MPTClient
 from mpt_extension_sdk.mpt_http.mpt import update_agreement
 
 from swo_aws_extension.config import Config
-from swo_aws_extension.constants import (
-    ChannelHandshakeDeployed,
-    OrderCompletedTemplate,
-    PhasesEnum,
-    TerminationPhasesEnum,
-)
+from swo_aws_extension.constants import ChannelHandshakeDeployed, OrderCompletedTemplate, PhasesEnum
 from swo_aws_extension.flows.order import InitialAWSContext
 from swo_aws_extension.flows.order_utils import switch_order_status_to_complete
 from swo_aws_extension.flows.steps.base import BasePhaseStep
 from swo_aws_extension.flows.steps.errors import SkipStepError
-from swo_aws_extension.flows.steps.termination_phase import check_termination_phase
 from swo_aws_extension.parameters import (
     get_channel_handshake_approval_status,
     get_mpa_account_id,
@@ -77,7 +71,6 @@ class CompleteTerminationOrder(BasePhaseStep):
 
     @override
     def pre_step(self, context: InitialAWSContext) -> None:
-        check_termination_phase(context, TerminationPhasesEnum.COMPLETE_TERMINATION)
         logger.info("%s - Next - Starting Terminate order completion step", context.order_id)
 
     @override

@@ -6,7 +6,7 @@ from typing import override
 from mpt_extension_sdk.mpt_http.base import MPTClient
 from mpt_extension_sdk.mpt_http.wrap_http_error import MPTError
 
-from swo_aws_extension.constants import TerminationPhasesEnum, TerminationScenarioEnum
+from swo_aws_extension.constants import TerminationScenarioEnum
 from swo_aws_extension.flows.order import PurchaseContext
 from swo_aws_extension.flows.steps.crm_tickets.base import BaseCRMTicketStep
 from swo_aws_extension.flows.steps.crm_tickets.templates.terminate_order import (
@@ -17,12 +17,7 @@ from swo_aws_extension.flows.steps.crm_tickets.templates.terminate_order import 
     WITHDRAWAL_NOT_BY_ORDER_TEXT,
 )
 from swo_aws_extension.flows.steps.crm_tickets.ticket_manager import TicketManager
-from swo_aws_extension.flows.steps.errors import AlreadyProcessedStepError, UnexpectedStopError
-from swo_aws_extension.flows.steps.termination_phase import (
-    check_termination_phase,
-    move_to_termination_phase,
-    save_termination_phase,
-)
+from swo_aws_extension.flows.steps.errors import SkipStepError, UnexpectedStopError
 from swo_aws_extension.parameters import (
     get_channel_handshake_approval_status,
     get_crm_terminate_order_ticket_id,
@@ -59,18 +54,21 @@ class CRMTicketTerminateOrder(BaseCRMTicketStep):
 
     ticket_name = "Terminate Order"
     template = ORDER_TERMINATION_TEMPLATE
-    phase = TerminationPhasesEnum.CREATE_TERMINATION_TICKET
-    next_phase = TerminationPhasesEnum.WAIT_RELATIONSHIP_END
 
     @override
     def pre_step(self, context: PurchaseContext) -> None:
-        check_termination_phase(context, self.phase)
+        """Skip the step when the ticket exists or the order has no relationship end date."""
         ticket_id = get_crm_terminate_order_ticket_id(context.order)
         if ticket_id:
-            move_to_termination_phase(context, self.next_phase)
-            raise AlreadyProcessedStepError(
+            raise SkipStepError(
                 f"{context.order_id} - Next - CRM Terminate Order Ticket {ticket_id} is already"
                 f" created, skipping step"
+            )
+        # Without an end date the transfer is not accepted and the order goes to the cleanup.
+        if not get_formatted_relationship_end_date(context.order):
+            raise SkipStepError(
+                f"{context.order_id} - Next - The order has no relationship end date, skipping"
+                f" the COB termination ticket"
             )
 
     @override
@@ -94,7 +92,7 @@ class CRMTicketTerminateOrder(BaseCRMTicketStep):
 
     @override
     def post_step(self, client: MPTClient, context: PurchaseContext) -> None:
-        save_termination_phase(client, context, self.next_phase)
+        """Save nothing: the process already stored the ticket ID."""
 
     @override
     def _build_ticket_manager(self) -> TicketManager:

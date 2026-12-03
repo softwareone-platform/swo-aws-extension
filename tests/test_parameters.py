@@ -292,14 +292,3 @@ def test_get_formatted_relationship_end_date(
     result = parameters.get_formatted_relationship_end_date(order)
 
     assert result == expected
-
-
-def test_set_termination_phase(order_factory, fulfillment_parameters_factory):
-    order = order_factory(fulfillment_parameters=fulfillment_parameters_factory(phase="completed"))
-
-    result = parameters.set_termination_phase(order, "offboardCustomer")
-
-    assert (parameters.get_termination_phase(result), parameters.get_phase(result)) == (
-        "offboardCustomer",
-        "completed",
-    )
