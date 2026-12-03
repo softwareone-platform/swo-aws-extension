@@ -1,0 +1,19 @@
+name: Copilot Code Review Setup
+
+on:
+  workflow_dispatch:
+
+jobs:
+  copilot-setup-steps:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Create environment file
+        run: touch .env
+
+      - name: Build test containers
+        run: make build

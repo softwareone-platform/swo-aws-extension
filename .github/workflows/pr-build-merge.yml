@@ -2,7 +2,7 @@ name: PR build and merge
 
 on:
   pull_request:
-    types: [ opened, synchronize, reopened ]
+    types: [ opened, synchronize, reopened, ready_for_review ]
   push:
     branches:
       - main
@@ -16,6 +16,9 @@ jobs:
 
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
 
     steps:
       - name: "Checkout"
@@ -31,6 +34,18 @@ jobs:
 
       - name: "Run validation & test"
         run: make check-all
+
+      - name: "Request Copilot Review"
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api \
+            --method POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            /repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/copilot-code-review
 
       - name: "Run SonarCloud Scan"
         uses: SonarSource/sonarqube-scan-action@v8.4.1
