@@ -158,6 +158,13 @@ class ServiceSplit:
     ``usage_base`` holds the ``Usage``, ``Recurring`` and ``SavingsPlanRecurringFee``
     records net of the ``Bundled Discount``, the base of the usage based service
     discount and of the PLS charge and discount, as in the journal.
+
+    ``usage_credits`` holds the credits applied to usage (not to support), zero or
+    negative. The usage based service discount applies to the usage net of them; the
+    PLS charge does not.
+
+    ``usage_covered_by_credits`` tells that the credits cover the whole usage, so the
+    SPP discount on usage is returned to the customer, as in the journal.
     """
 
     enterprise_support_charge: Decimal = DEC_ZERO
@@ -165,6 +172,8 @@ class ServiceSplit:
     resold_support_charge: Decimal = DEC_ZERO
     resold_support_spp: Decimal = DEC_ZERO
     usage_base: Decimal = DEC_ZERO
+    usage_credits: Decimal = DEC_ZERO
+    usage_covered_by_credits: bool = False
 
     @property
     def support_spp(self) -> Decimal:

@@ -105,6 +105,23 @@ def test_calculate_zero_principal_invoice_with_one_time_purchase(calculator, exp
     assert "principal AWS invoice is 0" in result.notes[0]
 
 
+def test_calculate_usage_covered_by_credits_returns_usage_spp(
+    calculator, expected, mpa_invoices, discounts
+):
+    split = ServiceSplit(
+        resold_support_charge=Decimal("100.00"),
+        resold_support_spp=Decimal("-7.00"),
+        usage_covered_by_credits=True,
+    )
+
+    result = calculator.calculate(expected, mpa_invoices, discounts, split)
+
+    # only the SPP discount on support is kept, and there is no service discount
+    assert result.sales_price == Decimal("16522.87")
+    assert result.step_percentage(DiscountKind.SERVICE) is None
+    assert "Usage is covered by credits" in result.notes[0]
+
+
 def test_calculate_excludes_support_spp_from_service_discount(
     calculator, expected, mpa_invoices, discounts
 ):
@@ -149,6 +166,23 @@ def test_calculate_usage_amount_discount_type_uses_discount_base(
     result = calculator.calculate(expected, mpa_invoices, discounts, split)
 
     assert result.sales_price == SPP_KEPT_SALES_PRICE - Decimal("75.00")
+
+
+def test_calculate_usage_amount_discount_type_takes_usage_credits_off(
+    calculator, expected, mpa_invoices
+):
+    discounts = AgreementDiscounts(
+        agreement_id=AGREEMENT_ID,
+        mpa=MPA,
+        service_discount=Decimal("10.0"),
+        service_discount_type=ServiceDiscountTypeEnum.USAGE_AMOUNT,
+    )
+    split = ServiceSplit(usage_base=Decimal("1000.00"), usage_credits=Decimal("-100.00"))
+
+    result = calculator.calculate(expected, mpa_invoices, discounts, split)
+
+    # 10% of the usage after credits, not of the whole usage
+    assert result.sales_price == SPP_KEPT_SALES_PRICE - Decimal("90.00")
 
 
 def test_calculate_usage_amount_discount_type_skips_nonpositive_usage_base(

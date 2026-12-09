@@ -11,10 +11,16 @@ from swo_aws_extension.billing.generators.line_processors.credit import (
 from swo_aws_extension.billing.generators.line_processors.spp_recovery import (
     SPP_PREFIX,
     SPP_SUFFIX,
+    SPP_USAGE_COVERED_SUFFIX,
 )
 from swo_aws_extension.billing.models.invoice import OrganizationInvoice
 from swo_aws_extension.billing.models.journal_line import JournalDetails
-from swo_aws_extension.billing.models.usage import AccountUsage, ServiceMetric
+from swo_aws_extension.billing.models.usage import (
+    AccountUsage,
+    OrganizationReport,
+    OrganizationUsageResult,
+    ServiceMetric,
+)
 from swo_aws_extension.constants import AWSRecordTypeEnum
 
 
@@ -328,3 +334,43 @@ def test_generate_excludes_support_when_pls_active(journal_details, organization
 
     assert len(result) == 1
     assert result[0].description.value1 == "Amazon S3"
+
+
+def test_generate_returns_usage_spp_when_usage_covered_by_credits(journal_details):
+    metrics = [
+        ServiceMetric(
+            service_name="Amazon S3",
+            record_type=AWSRecordTypeEnum.USAGE,
+            amount=Decimal("1000.00"),
+            start_date="2026-01-01",
+            end_date="2026-01-31",
+        ),
+        ServiceMetric(
+            service_name="Amazon S3",
+            record_type=AWSRecordTypeEnum.SOLUTION_PROVIDER_PROGRAM_DISCOUNT,
+            amount=Decimal("-80.00"),
+            start_date="2026-01-01",
+            end_date="2026-01-31",
+        ),
+        ServiceMetric(
+            service_name="AWS Data Transfer",
+            record_type=AWSRecordTypeEnum.CREDIT,
+            amount=Decimal("-920.00"),
+            start_date="2026-01-01",
+            end_date="2026-01-31",
+        ),
+    ]
+    account_usage = AccountUsage(metrics=metrics)
+    usage_result = OrganizationUsageResult(
+        reports=OrganizationReport(),
+        usage_by_account={"ACC-001": account_usage},
+    )
+    organization_invoice = OrganizationInvoice(principal_invoice_amount=Decimal("63.00"))
+    test_generator = JournalLineGenerator(usage_result=usage_result)
+
+    result = test_generator.generate(
+        "ACC-001", account_usage, journal_details, organization_invoice
+    )
+
+    descriptions = [line.description.value1 for line in result]
+    assert f"{SPP_PREFIX}Amazon S3{SPP_USAGE_COVERED_SUFFIX}" in descriptions

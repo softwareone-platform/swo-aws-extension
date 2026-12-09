@@ -7,12 +7,14 @@ from swo_aws_extension.constants import DEC_ZERO, AWSRecordTypeEnum
 
 # Record types that make up the invoice usage: the base of the usage based service
 # discount and of the PLS charge and discount. The Bundled Discount is negative, so
-# the usage is always taken net of it.
+# the usage is always taken net of it. Flat rate subscriptions (Kiro) are billed as
+# usage and carry SPP discount, so they count as usage too.
 USAGE_RECORD_TYPES = frozenset((
     AWSRecordTypeEnum.USAGE,
     AWSRecordTypeEnum.RECURRING,
     AWSRecordTypeEnum.SAVING_PLAN_RECURRING_FEE,
     AWSRecordTypeEnum.BUNDLE_DISCOUNT,
+    AWSRecordTypeEnum.FLAT_RATE_SUBSCRIPTION,
 ))
 
 AMOUNT_DECIMALS = 6

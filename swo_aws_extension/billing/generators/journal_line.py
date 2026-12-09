@@ -17,10 +17,14 @@ from swo_aws_extension.billing.generators.line_processors.spp_recovery import (
     SppRecoveryJournalLineProcessor,
 )
 from swo_aws_extension.billing.generators.line_processors.support import SupportJournalLineProcessor
+from swo_aws_extension.billing.generators.usage_credits import (
+    get_support_service_names,
+    is_usage_covered_by_credits,
+)
 from swo_aws_extension.billing.models.context import LineProcessorContext
 from swo_aws_extension.billing.models.invoice import OrganizationInvoice
 from swo_aws_extension.billing.models.journal_line import JournalDetails, JournalLine
-from swo_aws_extension.billing.models.usage import AccountUsage
+from swo_aws_extension.billing.models.usage import AccountUsage, OrganizationUsageResult
 from swo_aws_extension.constants import AWSRecordTypeEnum
 from swo_aws_extension.logger import get_logger
 
@@ -56,8 +60,18 @@ def _build_processor_registry() -> dict[str, JournalLineProcessor]:
 class JournalLineGenerator:
     """Generates journal lines from account usage data using line processor."""
 
-    def __init__(self, *, is_pls: bool = False) -> None:
+    def __init__(
+        self,
+        *,
+        is_pls: bool = False,
+        usage_result: OrganizationUsageResult | None = None,
+    ) -> None:
         self._is_pls = is_pls
+        self._usage_covered_by_credits = usage_result is not None and is_usage_covered_by_credits(
+            usage_result
+        )
+        if self._usage_covered_by_credits:
+            logger.info("Usage is covered by credits: returning the SPP discount on usage.")
         self._processors = _build_processor_registry()
 
     def generate(
@@ -84,6 +98,8 @@ class JournalLineGenerator:
             journal_details=journal_details,
             organization_invoice=organization_invoice,
             is_pls=self._is_pls,
+            usage_covered_by_credits=self._usage_covered_by_credits,
+            support_services=get_support_service_names(account_usage),
         )
 
         journal_lines: list[JournalLine] = []

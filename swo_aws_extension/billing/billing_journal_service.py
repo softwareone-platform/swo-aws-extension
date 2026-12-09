@@ -95,6 +95,20 @@ def _notify_warnings(notifier, journal_results: list[AuthorizationJournalResult]
         notifier.send_warning(title=BILLING_VALIDATION_WARNING_TITLE, text=validation_issues)
 
 
+def _seller_code(authorization: dict) -> str:
+    owner = authorization.get("owner") or {}
+    return owner.get("externalId") or authorization.get("id", "")
+
+
+def _build_report_scope(authorizations: list[dict]) -> str:
+    """Seller codes of the authorizations, to name a report limited to some of them.
+
+    The authorization id is used when its owner has no external id.
+    """
+    seller_codes = [_seller_code(authorization) for authorization in authorizations]
+    return "_".join(dict.fromkeys(code for code in seller_codes if code))
+
+
 class BillingJournalService:
     """Generate billing journals for authorizations."""
 
@@ -133,10 +147,14 @@ class BillingJournalService:
             if (auth_result := self._process_authorization(auth)) is not None
         ]
 
-        self._generate_billing_report(journal_results)
+        # Only a run limited to some authorizations is tagged with them in the report name.
+        report_scope = _build_report_scope(authorizations) if self._authorizations else ""
+        self._generate_billing_report(journal_results, report_scope)
         _notify_warnings(self._notifier, journal_results)
 
-    def _generate_billing_report(self, journal_results: list[AuthorizationJournalResult]) -> None:
+    def _generate_billing_report(
+        self, journal_results: list[AuthorizationJournalResult], report_scope: str
+    ) -> None:
         report_rows = [
             row for auth_result in journal_results for row in auth_result.billing_report_rows
         ]
@@ -152,9 +170,11 @@ class BillingJournalService:
             validation for auth_result in journal_results for validation in auth_result.validations
         ]
         if report_rows and not self._context.dry_run:
-            report_creator = BillingReportCreator(self._context.config, self._context.notifier)
+            report_creator = BillingReportCreator(
+                self._context.config, self._context.notifier, report_scope
+            )
             report_creator.create_and_notify_teams(
-                str(self._context.billing_period),
+                self._context.billing_period.label,
                 report_rows,
                 report_rows_by_account,
                 spp_summary_rows,

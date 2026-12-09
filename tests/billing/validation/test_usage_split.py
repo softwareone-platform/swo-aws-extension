@@ -42,6 +42,8 @@ def _usage_result():
             _metric("Amazon RDS", SPP, "-16"),
             _metric("AmazonCloudWatch", AWSRecordTypeEnum.BUNDLE_DISCOUNT, "-100"),
             _metric("Amazon EC2", AWSRecordTypeEnum.REFUND, "-30"),
+            _metric("Amazon EC2", AWSRecordTypeEnum.CREDIT, "-104.98"),
+            _metric("AWS Support (Business)", AWSRecordTypeEnum.CREDIT, "-26.10"),
             _metric("AWS Support (Enterprise)", AWSRecordTypeEnum.SUPPORT, "206.11"),
             _metric("AWS Support (Enterprise)", SPP, "-82.45"),
             _metric("AWS Support (Business)", AWSRecordTypeEnum.SUPPORT, "100"),
@@ -87,3 +89,28 @@ def test_build_service_split_converts_to_payment_currency():
 
     assert result.usage_base == Decimal("800.0")
     assert result.enterprise_support_charge == Decimal("103.055")
+
+
+def test_build_service_split_usage_credits_leave_support_credits_out():
+    result = build_service_split(_usage_result(), OrganizationInvoice())
+
+    assert result.usage_credits == Decimal("-104.98")
+    assert result.usage_covered_by_credits is False
+
+
+def test_build_service_split_support_credit_without_support_charge_is_not_usage_credit():
+    account = AccountUsage(
+        metrics=[
+            _metric("Amazon EC2", AWSRecordTypeEnum.USAGE, "1000"),
+            _metric("Amazon EC2", SPP, "-80"),
+            _metric("AWS Support (Business)", AWSRecordTypeEnum.CREDIT, "-920"),
+        ]
+    )
+    usage_result = OrganizationUsageResult(
+        reports=OrganizationReport(), usage_by_account={"111111111111": account}
+    )
+
+    result = build_service_split(usage_result, OrganizationInvoice())
+
+    assert result.usage_credits == Decimal(0)
+    assert result.usage_covered_by_credits is False

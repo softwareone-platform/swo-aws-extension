@@ -167,7 +167,47 @@ def test_processes_authorizations_creates_billing_report(
     service.run()  # act
 
     mock_report_creator.create_and_notify_teams.assert_called_once_with(
-        str(mock_context.billing_period), [mock_row], [], [], []
+        mock_context.billing_period.label, [mock_row], [], [], []
+    )
+
+
+@pytest.mark.parametrize(
+    ("requested_authorizations", "expected_scope"),
+    [
+        (["AUTH-1", "AUTH-2", "AUTH-3"], "AU_BE_CPX_AUTH-3"),
+        (None, ""),
+    ],
+)
+def test_billing_report_scope_names_requested_authorizations_by_seller(
+    mocker,
+    mock_context,
+    mock_get_authorizations,
+    mock_auth_generator_cls,
+    requested_authorizations,
+    expected_scope,
+):
+    mock_context.dry_run = False
+    mock_context.authorizations = requested_authorizations
+    mock_get_authorizations.return_value = [
+        {"id": "AUTH-1", "owner": {"externalId": "AU"}},
+        {"id": "AUTH-2", "owner": {"externalId": "BE_CPX"}},
+        {"id": "AUTH-3", "owner": {}},
+        {"id": "AUTH-4", "owner": {"externalId": "AU"}},
+    ]
+    mock_row = mocker.MagicMock(spec=BillingReportRow)
+    mock_auth_gen = mocker.MagicMock(spec=AuthorizationJournalGenerator)
+    mock_auth_gen.run.return_value = AuthorizationJournalResult(
+        lines=[mocker.MagicMock(spec=JournalLine)], billing_report_rows=[mock_row]
+    )
+    mock_auth_generator_cls.return_value = mock_auth_gen
+    mocker.patch(f"{MODULE}.JournalManager", autospec=True)
+    mock_report_creator_cls = mocker.patch(f"{MODULE}.BillingReportCreator", autospec=True)
+    service = BillingJournalService(mock_context)
+
+    service.run()  # act
+
+    mock_report_creator_cls.assert_called_once_with(
+        mock_context.config, mock_context.notifier, expected_scope
     )
 
 
@@ -208,7 +248,7 @@ def test_processes_authorizations_passes_spp_summary_rows(
     service.run()  # act
 
     mock_report_creator.create_and_notify_teams.assert_called_once_with(
-        str(mock_context.billing_period), [mock_row], [], [spp_summary_row], []
+        mock_context.billing_period.label, [mock_row], [], [spp_summary_row], []
     )
 
 

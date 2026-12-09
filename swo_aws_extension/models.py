@@ -32,6 +32,11 @@ class BillingPeriod:
         return int(self.start_date.split("-")[1])
 
     @property
+    def label(self) -> str:
+        """Year and month of the billing period, for example ``2026-11``."""
+        return dt.date.fromisoformat(self.start_date).strftime("%Y-%m")
+
+    @property
     def start_datetime(self) -> dt.datetime:
         """The first instant of the billing period, in UTC."""
         return dt.datetime.fromisoformat(self.start_date).replace(tzinfo=dt.UTC)

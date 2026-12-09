@@ -295,7 +295,6 @@ def test_run_returns_empty_when_no_mpa_account(
         ResponsibilityTransferStatus.DECLINED,
         ResponsibilityTransferStatus.CANCELED,
         ResponsibilityTransferStatus.EXPIRED,
-        ResponsibilityTransferStatus.WITHDRAWN,
     ],
 )
 def test_run_returns_empty_when_transfer_not_accepted(
@@ -369,6 +368,10 @@ def test_run_returns_empty_when_transfer_not_started_yet(
     mock_invoice_generator.run.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    "status",
+    [ResponsibilityTransferStatus.ACCEPTED, ResponsibilityTransferStatus.WITHDRAWN],
+)
 def test_run_processes_when_transfer_started_on_billing_start(
     mocker,
     mock_context,
@@ -377,6 +380,7 @@ def test_run_processes_when_transfer_started_on_billing_start(
     mock_line_generator_cls,
     mock_extra_discounts_manager_cls,
     mock_pls_charge_manager_cls,
+    status,
 ):
     mock_builder = mocker.MagicMock()
     mock_builder.build.return_value = []
@@ -385,7 +389,7 @@ def test_run_processes_when_transfer_started_on_billing_start(
     agreement = _build_agreement()
     mock_aws_client.get_responsibility_transfer_details.return_value = {
         "ResponsibilityTransfer": {
-            "Status": ResponsibilityTransferStatus.ACCEPTED,
+            "Status": status,
             "StartTimestamp": dt.datetime(
                 BILLING_YEAR,
                 BILLING_MONTH,

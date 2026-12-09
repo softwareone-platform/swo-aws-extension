@@ -63,6 +63,14 @@ def test_month_property():
     assert result == MONTH_OCTOBER
 
 
+def test_label_property():
+    billing_period = BillingPeriod(start_date="2026-02-01", end_date="2026-03-01")
+
+    result = billing_period.label
+
+    assert result == "2026-02"
+
+
 def test_last_day_property():
     billing_period = BillingPeriod(start_date="2025-10-01", end_date="2025-11-01")
 

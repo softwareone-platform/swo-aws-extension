@@ -27,6 +27,7 @@ from swo_aws_extension.billing.validation.results import (
 from swo_aws_extension.constants import DEC_ZERO, ServiceDiscountTypeEnum
 
 USAGE_BASE_LABEL = "usage and recurring fees, net of bundled discount"
+USAGE_NET_OF_CREDITS_LABEL = "usage and recurring fees, net of bundled discount and credits"
 
 
 def _step(kind: DiscountKind, percentage: Decimal, base: Decimal, label: str) -> DiscountStep:
@@ -79,12 +80,22 @@ class ExpectedBillingCalculator:
             )
             return expected
 
-        expected.sales_price -= invoices.spp_discount
+        usage_covered = split is not None and split.usage_covered_by_credits
+        if usage_covered:
+            # only the SPP discount on support is kept, the one on usage goes back
+            expected.sales_price -= split.support_spp
+            expected.notes.append(
+                "Usage is covered by credits: the SPP discount on usage is returned to the "
+                "customer and no service discount applies."
+            )
+        else:
+            expected.sales_price -= invoices.spp_discount
         if discounts is None:
             expected.notes.append("Agreement not found in the platform: no discounts applied.")
             return expected
 
-        self._apply_service_discount(expected, discounts, split)
+        if not usage_covered:
+            self._apply_service_discount(expected, discounts, split)
         self._apply_support_discount(expected, discounts, split)
         self._apply_pls(expected, discounts, split)
         return expected
@@ -100,11 +111,11 @@ class ExpectedBillingCalculator:
         if discounts.service_discount_type == ServiceDiscountTypeEnum.USAGE_AMOUNT:
             if split is None:
                 expected.notes.append("Usage based discount needs the billing report rows.")
-            elif split.usage_base <= DEC_ZERO:
+            elif split.usage_base + split.usage_credits <= DEC_ZERO:
                 # the journal gives no usage based discount without a positive usage base
                 return
-            base = split.usage_base if split else DEC_ZERO
-            label = USAGE_BASE_LABEL
+            base = split.usage_base + split.usage_credits if split else DEC_ZERO
+            label = USAGE_NET_OF_CREDITS_LABEL
         else:
             support_spp = split.support_spp if split else DEC_ZERO
             base = abs(expected.spp_discount - support_spp)

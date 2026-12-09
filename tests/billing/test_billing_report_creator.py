@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 import pytest
+from freezegun import freeze_time
 
 from swo_aws_extension.billing.billing_report_creator import BillingReportCreator
 from swo_aws_extension.billing.models.journal_result import (
@@ -98,6 +99,41 @@ def test_create_and_notify_teams_success(
     mock_excel_builder.build_multi_sheet.assert_called_once()
     mock_blob_uploader.upload_and_get_sas_url.assert_called_once()
     mock_notifier.send_success.assert_called_once()
+
+
+@freeze_time("2026-12-08 09:15:30")
+def test_create_and_notify_teams_names_report_by_month_and_timestamp(
+    mock_config, mock_notifier, mock_blob_uploader_cls, mock_excel_builder_cls, sample_row
+):
+    mock_excel_builder_cls.return_value.build_multi_sheet.return_value = b"excel_bytes"
+    mock_blob_uploader = mock_blob_uploader_cls.return_value
+    mock_blob_uploader.upload_and_get_sas_url.return_value = "https://url"
+    creator = BillingReportCreator(mock_config, mock_notifier)
+
+    creator.create_and_notify_teams("2026-11", [sample_row])  # act
+
+    expected_name = (
+        f"{mock_config.report_billing_folder}AWS-Billing-Report_2026-11_20261208-091530.xlsx"
+    )
+    mock_blob_uploader.upload_and_get_sas_url.assert_called_once_with(b"excel_bytes", expected_name)
+
+
+@freeze_time("2026-12-08 09:15:30")
+def test_create_and_notify_teams_adds_scope_to_report_name(
+    mock_config, mock_notifier, mock_blob_uploader_cls, mock_excel_builder_cls, sample_row
+):
+    mock_excel_builder_cls.return_value.build_multi_sheet.return_value = b"excel_bytes"
+    mock_blob_uploader = mock_blob_uploader_cls.return_value
+    mock_blob_uploader.upload_and_get_sas_url.return_value = "https://url"
+    creator = BillingReportCreator(mock_config, mock_notifier, scope="AU_BE_CPX")
+
+    creator.create_and_notify_teams("2026-11", [sample_row])  # act
+
+    expected_name = (
+        f"{mock_config.report_billing_folder}"
+        "AWS-Billing-Report_2026-11_AU_BE_CPX_20261208-091530.xlsx"
+    )
+    mock_blob_uploader.upload_and_get_sas_url.assert_called_once_with(b"excel_bytes", expected_name)
 
 
 def test_create_and_notify_teams_upload_failure(

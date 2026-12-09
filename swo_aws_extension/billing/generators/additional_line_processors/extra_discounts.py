@@ -9,6 +9,11 @@ from swo_aws_extension.billing.generators.additional_line_processors.pls_charge 
     resolve_pls_charge_percentage,
 )
 from swo_aws_extension.billing.generators.currency import resolve_service_amount
+from swo_aws_extension.billing.generators.usage_credits import (
+    calculate_usage_credits,
+    get_support_service_names,
+    is_usage_covered_by_credits,
+)
 from swo_aws_extension.billing.generators.usage_utils import (
     USAGE_RECORD_TYPES,
     calculate_total_by_record_types,
@@ -101,7 +106,8 @@ class ServiceDiscountProcessor(BaseExtraDiscountProcessor):
 
     @override
     def _is_applicable(self, agreement: dict, usage_result: OrganizationUsageResult) -> bool:
-        return True
+        # The SPP discount on usage goes back to the customer, nothing is left to discount.
+        return not is_usage_covered_by_credits(usage_result)
 
     @override
     def _get_discount_percentage(self, agreement: dict) -> Decimal:
@@ -159,8 +165,11 @@ class ServiceDiscountProcessor(BaseExtraDiscountProcessor):
             organization_invoice,
             USAGE_RECORD_TYPES,
         )
-        # No usage to discount when the bundled discount cancels the usage.
-        return max(DEC_ZERO, usage_total)
+        # The discount applies to what the customer pays for the usage, so the credits
+        # are taken off first. Nothing to discount when they or the bundled discount
+        # cancel the usage.
+        usage_credits = calculate_usage_credits(usage_result, organization_invoice)
+        return max(DEC_ZERO, usage_total + usage_credits)
 
 
 class SupportDiscountProcessor(BaseExtraDiscountProcessor):
@@ -187,10 +196,9 @@ class SupportDiscountProcessor(BaseExtraDiscountProcessor):
     ) -> Decimal:
         total = DEC_ZERO
         for account_usage in usage_result.usage_by_account.values():
-            support_service_names = {
-                metric.service_name
-                for metric in account_usage.get_metrics_by_record_type(AWSRecordTypeEnum.SUPPORT)
-            }
+            # Same support rule as the billing validation, so a support SPP discount is
+            # found in a period without the support charge.
+            support_service_names = get_support_service_names(account_usage)
             spp_metrics = [
                 metric
                 for metric in account_usage.get_metrics_by_record_type(
