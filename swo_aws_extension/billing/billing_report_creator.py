@@ -1,3 +1,4 @@
+import datetime as dt
 from enum import StrEnum
 
 from swo_aws_extension.billing.models.journal_result import (
@@ -13,6 +14,9 @@ from swo_aws_extension.swo.excel_report_builder import CellValue, ExcelReportBui
 from swo_aws_extension.swo.notifications.teams import Button, TeamsNotificationManager
 
 logger = get_logger(__name__)
+
+REPORT_FILE_PREFIX = "AWS-Billing-Report"
+REPORT_TIMESTAMP_FORMAT = "%Y%m%d-%H%M%S"
 
 
 class BillingReportHeader(StrEnum):
@@ -85,12 +89,35 @@ SPP_SUMMARY_HEADERS = (
 )
 
 
+def _build_blob_name(folder: str, billing_period_str: str, scope: str = "") -> str:
+    """Name the report by billing month, scope and the UTC generation time.
+
+    The scope tells which authorizations a partial report covers and is left out of a
+    full report. The timestamp keeps a rerun of the same month from overwriting the
+    previous report.
+    """
+    generated_at = dt.datetime.now(dt.UTC).strftime(REPORT_TIMESTAMP_FORMAT)
+    name_parts = (REPORT_FILE_PREFIX, billing_period_str, scope, generated_at)
+    report_name = "_".join(part for part in name_parts if part)
+    return f"{folder}{report_name}.xlsx"
+
+
 class BillingReportCreator:
     """Creates a unified Excel billing report."""
 
-    def __init__(self, config: Config, notifier: TeamsNotificationManager) -> None:
+    def __init__(
+        self,
+        config: Config,
+        notifier: TeamsNotificationManager,
+        scope: str = "",
+    ) -> None:
+        """Set up the report creator.
+
+        ``scope`` is added to the file name of a report limited to some authorizations.
+        """
         self._config = config
         self._notifier = notifier
+        self._scope = scope
         self._excel_builder = ExcelReportBuilder(list(BILLING_REPORT_HEADERS))
         self._blob_uploader = AzureBlobUploader(
             connection_string=self._config.azure_storage_connection_string,
@@ -119,8 +146,9 @@ class BillingReportCreator:
             self._build_spp_summary_rows_data(spp_summary_rows or []),
             build_validation_rows(validations or []),
         )
-        folder = self._config.report_billing_folder
-        blob_name = f"{folder}{billing_period_str}.xlsx"
+        blob_name = _build_blob_name(
+            self._config.report_billing_folder, billing_period_str, self._scope
+        )
 
         try:
             download_url = self._upload(excel_bytes, blob_name)

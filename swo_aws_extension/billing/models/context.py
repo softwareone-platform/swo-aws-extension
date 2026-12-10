@@ -44,3 +44,5 @@ class LineProcessorContext:
     journal_details: JournalDetails
     organization_invoice: OrganizationInvoice
     is_pls: bool = False
+    usage_covered_by_credits: bool = False
+    support_services: frozenset[str] = frozenset()

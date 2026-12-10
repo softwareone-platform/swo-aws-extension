@@ -330,6 +330,33 @@ def test_service_discount_processor_usage_amount_type(
     assert result[0].description.value1 == "SWO additional Usage discount"
 
 
+def test_service_discount_processor_usage_amount_type_takes_usage_credits_off(
+    agreement,
+    journal_details,
+    organization_invoice,
+):
+    agreement["parameters"]["fulfillment"].extend([
+        {"externalId": "serviceDiscount", "value": "10.0"},
+        {"externalId": "serviceDiscountType", "value": ServiceDiscountTypeEnum.USAGE_AMOUNT},
+    ])
+    usage_result = build_usage_result({
+        "ACC-1": [
+            create_metric("EC2", AWSRecordTypeEnum.USAGE, "1000.00"),
+            create_metric("EC2", AWSRecordTypeEnum.SOLUTION_PROVIDER_PROGRAM_DISCOUNT, "-80.00"),
+            create_metric("EC2", AWSRecordTypeEnum.CREDIT, "-100.00"),
+            create_metric("AWS Business Support+", AWSRecordTypeEnum.SUPPORT, "70.00"),
+            create_metric("AWS Business Support+", AWSRecordTypeEnum.CREDIT, "-20.00"),
+        ]
+    })
+    processor = ServiceDiscountProcessor()
+
+    result = processor.process(agreement, usage_result, journal_details, organization_invoice)
+
+    # 10% of the usage after its credits (1000 - 100); the credit on support stays out
+    assert len(result) == 1
+    assert result[0].price.unit_pp == Decimal("-90.00")
+
+
 def test_service_discount_processor_spp_type_explicit(
     agreement,
     journal_details,
@@ -351,6 +378,52 @@ def test_service_discount_processor_spp_type_explicit(
 
     assert len(result) == 1
     assert result[0].price.unit_pp == Decimal("-0.5")
+
+
+def test_service_discount_processor_includes_flat_rate_subscription_spp(
+    agreement,
+    journal_details,
+    organization_invoice,
+):
+    agreement["parameters"]["fulfillment"].append(
+        {"externalId": "serviceDiscount", "value": "62.5"},
+    )
+    usage_result = build_usage_result({
+        "ACC-1": [
+            create_metric("EC2", AWSRecordTypeEnum.USAGE, "100.00"),
+            create_metric("EC2", AWSRecordTypeEnum.SOLUTION_PROVIDER_PROGRAM_DISCOUNT, "-8.00"),
+            create_metric("Kiro", AWSRecordTypeEnum.FLAT_RATE_SUBSCRIPTION, "1200.00"),
+            create_metric("Kiro", AWSRecordTypeEnum.SOLUTION_PROVIDER_PROGRAM_DISCOUNT, "-96.00"),
+        ]
+    })
+    processor = ServiceDiscountProcessor()
+
+    result = processor.process(agreement, usage_result, journal_details, organization_invoice)
+
+    assert len(result) == 1
+    assert result[0].price.unit_pp == Decimal("-65.00")
+
+
+def test_service_discount_processor_skips_when_usage_covered_by_credits(
+    agreement,
+    journal_details,
+    organization_invoice,
+):
+    agreement["parameters"]["fulfillment"].append(
+        {"externalId": "serviceDiscount", "value": "62.5"},
+    )
+    usage_result = build_usage_result({
+        "ACC-1": [
+            create_metric("EC2", AWSRecordTypeEnum.USAGE, "100.00"),
+            create_metric("EC2", AWSRecordTypeEnum.SOLUTION_PROVIDER_PROGRAM_DISCOUNT, "-8.00"),
+            create_metric("EC2", AWSRecordTypeEnum.CREDIT, "-92.00"),
+        ]
+    })
+    processor = ServiceDiscountProcessor()
+
+    result = processor.process(agreement, usage_result, journal_details, organization_invoice)
+
+    assert not result
 
 
 def test_service_discount_processor_usage_amount_type_skips_when_bundled_discount_exceeds_usage(
@@ -582,3 +655,35 @@ def test_support_discount_goes_to_master_payer_when_there_is_no_usage_to_split_b
     assert len(lines) == 1
     assert lines[0].price.pp_x1 == Decimal("-1.0")
     assert lines[0].search.source.criteria_value == "MPA-1"
+
+
+def test_support_discount_applies_to_support_spp_without_support_charge(
+    agreement, organization_invoice, journal_details
+):
+    agreement["parameters"]["ordering"].append(
+        {"externalId": "supportType", "value": SupportTypesEnum.AWS_RESOLD_SUPPORT},
+    )
+    agreement["parameters"]["fulfillment"].append(
+        {"externalId": "supportDiscount", "value": "50.0"},
+    )
+    usage_result = build_usage_result({
+        "ACC-1": [
+            create_metric("Amazon EC2", AWSRecordTypeEnum.USAGE, "100.00"),
+            create_metric(
+                "Amazon EC2", AWSRecordTypeEnum.SOLUTION_PROVIDER_PROGRAM_DISCOUNT, "-8.00"
+            ),
+            create_metric(
+                "AWS Support (Business)",
+                AWSRecordTypeEnum.SOLUTION_PROVIDER_PROGRAM_DISCOUNT,
+                "-7.00",
+            ),
+        ],
+    })
+    processor = SupportDiscountProcessor()
+
+    lines = processor.process(  # act
+        agreement, usage_result, journal_details, organization_invoice
+    )
+
+    assert len(lines) == 1
+    assert lines[0].price.pp_x1 == Decimal("-3.5")

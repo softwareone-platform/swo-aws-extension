@@ -40,6 +40,13 @@ from swo_aws_extension.utils.decorators import with_log_context
 
 logger = get_logger(__name__)
 
+# A transfer with a scheduled end reports WITHDRAWN, and its last month and late charges
+# still have to be billed.
+BILLABLE_RESPONSIBILITY_TRANSFER_STATUSES = (
+    ResponsibilityTransferStatus.ACCEPTED,
+    ResponsibilityTransferStatus.WITHDRAWN,
+)
+
 
 def calculate_markup(
     all_lines: list[JournalLine],
@@ -242,7 +249,7 @@ class AgreementJournalGenerator:
         journal_details: JournalDetails,
         organization_invoice,
     ) -> list[JournalLine]:
-        line_generator = JournalLineGenerator(is_pls=is_pls)
+        line_generator = JournalLineGenerator(is_pls=is_pls, usage_result=usage_result)
 
         lines: list[JournalLine] = []
         for account_id, account_usage in usage_result.usage_by_account.items():
@@ -267,10 +274,10 @@ class AgreementJournalGenerator:
         )
 
         status = responsibility_transfer.get("ResponsibilityTransfer", {}).get("Status")
-        if status != ResponsibilityTransferStatus.ACCEPTED:
+        if status not in BILLABLE_RESPONSIBILITY_TRANSFER_STATUSES:
             logger.info(
                 "%s - Skipping because responsibility transfer invitation is not"
-                " accepted. Current status: %s",
+                " accepted or withdrawn. Current status: %s",
                 agreement.get("id"),
                 status,
             )
