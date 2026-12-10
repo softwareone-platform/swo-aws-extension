@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import pytest
 
 from swo_aws_extension import parameters
@@ -6,6 +8,34 @@ from swo_aws_extension.constants import (
     MigrationOrderEnum,
     OrderParametersEnum,
 )
+
+
+def test_get_termination_date(order_factory, fulfillment_parameters_factory):
+    order = order_factory(
+        fulfillment_parameters=fulfillment_parameters_factory(termination_date="2026-12-31")
+    )
+
+    result = parameters.get_termination_date(order)
+
+    assert result == "2026-12-31"
+
+
+def test_get_termination_date_not_set():
+    source = {"parameters": {"fulfillment": []}}
+
+    result = parameters.get_termination_date(source)
+
+    assert result is None
+
+
+def test_set_termination_date(order_factory, fulfillment_parameters_factory):
+    order = order_factory(
+        fulfillment_parameters=fulfillment_parameters_factory(termination_date="")
+    )
+
+    result = parameters.set_termination_date(order, "2026-12-31")
+
+    assert parameters.get_termination_date(result) == "2026-12-31"
 
 
 def test_get_relationship_end_date(order_factory, fulfillment_parameters_factory):
@@ -140,6 +170,27 @@ def test_get_crm_migration_ticket_id_not_set():
     assert result is None
 
 
+def test_get_crm_roles_sync_ticket_id(order_factory, fulfillment_parameters_factory):
+    expected_ticket_id = "CS0001234"
+    order = order_factory(
+        fulfillment_parameters=fulfillment_parameters_factory(
+            crm_roles_sync_ticket_id=expected_ticket_id
+        )
+    )
+
+    result = parameters.get_crm_roles_sync_ticket_id(order)
+
+    assert result == expected_ticket_id
+
+
+def test_get_crm_roles_sync_ticket_id_not_set():
+    source = {"parameters": {"fulfillment": []}}
+
+    result = parameters.get_crm_roles_sync_ticket_id(source)
+
+    assert result is None
+
+
 def test_set_crm_migration_ticket_id(order_factory, fulfillment_parameters_factory):
     order = order_factory(
         fulfillment_parameters=fulfillment_parameters_factory(crm_migration_ticket_id="")
@@ -148,3 +199,44 @@ def test_set_crm_migration_ticket_id(order_factory, fulfillment_parameters_facto
     result = parameters.set_crm_migration_ticket_id(order, "CS0001234")
 
     assert parameters.get_crm_migration_ticket_id(result) == "CS0001234"
+
+
+def _pls_charge_source(raw_value):
+    return {
+        "id": "AGR-1",
+        "parameters": {"fulfillment": [{"externalId": "plsChargePercentage", "value": raw_value}]},
+    }
+
+
+@pytest.mark.parametrize(
+    ("raw_value", "expected"),
+    [
+        ("5", Decimal(5)),
+        ("7.5", Decimal("7.5")),
+        (" 8 ", Decimal(8)),
+        ("0", Decimal(0)),
+        (6, Decimal(6)),
+        ("100", Decimal(100)),
+    ],
+)
+def test_get_pls_charge_percentage(raw_value, expected):
+    result = parameters.get_pls_charge_percentage(_pls_charge_source(raw_value))
+
+    assert result == expected
+
+
+@pytest.mark.parametrize(
+    "raw_value", [None, "", "  ", "abc", "-1", "100.01", "1e30", "NaN", "Infinity"]
+)
+def test_get_pls_charge_percentage_invalid_or_empty(raw_value):
+    result = parameters.get_pls_charge_percentage(_pls_charge_source(raw_value))
+
+    assert result is None
+
+
+def test_get_pls_charge_percentage_not_set():
+    source = {"parameters": {"fulfillment": []}}
+
+    result = parameters.get_pls_charge_percentage(source)
+
+    assert result is None

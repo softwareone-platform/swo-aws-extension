@@ -150,10 +150,10 @@ def test_purchase_migration_moves_handshake_timeout_phase(
 def test_terminate_steps():
     expected_step_classes = [
         "SetupContext",
+        "ValidateTerminationOrder",
         "TerminateResponsibilityTransferStep",
         "CRMTicketTerminateOrder",
         "WaitTerminateResponsibilityTransferStep",
-        "TerminateFinOpsEntitlementStep",
         "CompleteTerminationOrder",
     ]
 

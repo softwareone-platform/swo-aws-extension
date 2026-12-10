@@ -10,7 +10,7 @@ The chart contains:
 
 - an API workload (Deployment and Service `swo-extension-aws-web-api`, plus the compatibility Service `swo-extension-aws-api` still used by the `/mpt-extension-aws-api/` route)
 - a worker workload (`swo-extension-aws-worker`, a single event consumer)
-- cron jobs `swo-extension-aws-<key>` for the commands `order_querying_processor`, `synchronize_agreements`, `refresh_ccp_openid_secret`, `generate_billing_journals`, `synchronize_finops_accounts`, `synchronize_migration_orders`, `create_invitations_report`, and `create_pending_orders_information_report`
+- cron jobs `swo-extension-aws-<key>` for the commands `order_querying_processor`, `synchronize_agreements`, `refresh_ccp_openid_secret`, `generate_billing_journals`, `synchronize_migration_orders`, `create_invitations_report`, and `create_pending_orders_information_report`
 
 All workloads run as the service account `swo-extension-aws-sa` with Azure workload identity.
 
@@ -69,7 +69,6 @@ Deployed workloads receive configuration through one config map and one secret, 
 | `EXT_CRM_OAUTH_URL` | - | `https://crm.example/oauth/token` | CRM OAuth endpoint |
 | `EXT_CCO_MANUFACTURER_CODE` | - | `SWOTS` | Manufacturer code used when creating CCO contracts |
 | `EXT_CLOUD_ORCHESTRATOR_API_BASE_URL` | - | `https://cloud-orchestrator.example` | Cloud orchestrator API base URL |
-| `EXT_FFC_OPERATIONS_API_BASE_URL` | - | `https://ext-xxxx-xxxx.ext.s1.show/ops/v1` | FinOps extension operations API base URL; requests are authenticated with `MPT_API_TOKEN` |
 | `EXT_AIRTABLE_BASES` | - | `{"PRD-1111-1111":"app..."}` | Per-product Airtable base mapping |
 | `EXT_AIRTABLE_ACCOUNT_MIGRATION_BASE_ID` | - | `appXXXXXXXX` | Airtable base holding the `AWS Account Migration` table (separate from the per-product bases); App Configuration key `extAirtableAccountMigrationBaseId`, set per deployment |
 | `EXT_AIRTABLE_API_TOKEN` | - | `patXXXXXXXX` | Airtable token used by repository-specific flows; carries the shared Airtable service-account token (App Configuration key `extAirtableApiToken`, see [external/airtable.md](external/airtable.md)) |
@@ -102,7 +101,7 @@ Deployed workloads receive configuration through one config map and one secret, 
 | `EXT_BILLING_DISCOUNT_INCENTIVE` | `12` | `12` | Billing discount for incentive services |
 | `EXT_BILLING_DISCOUNT_SUPPORT_ENTERPRISE` | `35` | `35` | Billing discount for enterprise support |
 | `EXT_BILLING_DISCOUNT_TOLERANCE_RATE` | `1` | `1` | Billing provider discount tolerance rate |
-| `EXT_PLS_CHARGE_PERCENTAGE` | - | `3` | PLS charge percentage used in billing journal generation |
+| `EXT_PLS_CHARGE_PERCENTAGE` | `5` | `5` | Default PLS charge percentage used in billing journal generation for agreements whose `plsChargePercentage` fulfillment parameter is missing, empty or not a number between 0 and 100 |
 
 ## Observability And Azure Auth
 
@@ -122,3 +121,12 @@ Deployed workloads receive configuration through one config map and one secret, 
 - The extension startup check in [`swo_aws_extension/apps.py`](../swo_aws_extension/apps.py) rejects multiple product ids.
 - The `env` and `secrets` entries of [`deployment-manifest.yaml`](../deployment-manifest.yaml) are the best source for deployed variable names.
 - If configuration behavior is unclear, document the current code path instead of inventing expected values.
+
+## Behavioral Constants
+
+The following values are hardcoded in the source and are not configurable via environment variables:
+
+| Constant | Value | Location | Description |
+| --- | --- | --- | --- |
+| `LINKED_ACCOUNT_INACTIVITY_MONTHS` | `3` | `swo_aws_extension/swo/mpt/sync/agreement_subscription_syncer.py` | Number of months of billing inactivity before a linked-account subscription receives a termination countdown and is eventually terminated |
+| `TERMINATED_AGREEMENT_BILLING_WINDOW_MONTHS` | `6` | `swo_aws_extension/constants.py` | Months before the billing period start during which Terminated agreements are still selected for billing (by relationship end date). Selection does not guarantee billing: the agreement journal skips agreements whose AWS responsibility transfer status is neither `ACCEPTED` nor `WITHDRAWN` (the status reported by transfers with a scheduled end), and agreements whose transfer starts after the billing period start |

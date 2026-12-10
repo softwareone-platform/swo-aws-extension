@@ -1,4 +1,3 @@
-import copy
 import datetime as dt
 
 import jwt
@@ -365,6 +364,7 @@ def fulfillment_parameters_factory():
         crm_onboard_ticket_id="",
         crm_new_account_ticket_id="",
         crm_customer_role_ticket_id="",
+        crm_roles_sync_ticket_id="",
         crm_pls_ticket_id="",
         crm_order_failed_ticket_id="",
         crm_terminate_order_ticket_id="",
@@ -377,6 +377,7 @@ def fulfillment_parameters_factory():
         execution_arn="",
         cco_contract_number="",
         erp_project_no="",
+        termination_date="",
         relationship_end_date="",
         crm_migration_ticket_id="",
         support_discount="",
@@ -405,6 +406,10 @@ def fulfillment_parameters_factory():
             {
                 "externalId": FulfillmentParametersEnum.CRM_CUSTOMER_ROLE_TICKET_ID.value,
                 "value": crm_customer_role_ticket_id,
+            },
+            {
+                "externalId": FulfillmentParametersEnum.CRM_ROLES_SYNC_TICKET_ID.value,
+                "value": crm_roles_sync_ticket_id,
             },
             {
                 "externalId": FulfillmentParametersEnum.CRM_PLS_TICKET_ID.value,
@@ -455,6 +460,10 @@ def fulfillment_parameters_factory():
             {
                 "externalId": FulfillmentParametersEnum.ERP_PROJECT_NO.value,
                 "value": erp_project_no,
+            },
+            {
+                "externalId": FulfillmentParametersEnum.TERMINATION_DATE.value,
+                "value": termination_date,
             },
             {
                 "externalId": FulfillmentParametersEnum.RELATIONSHIP_END_DATE.value,
@@ -896,7 +905,7 @@ def mock_token():
 @pytest.fixture
 def mpt_client(settings):
     settings.MPT_API_BASE_URL = "https://localhost"
-    from mpt_extension_sdk.core.utils import setup_client  # noqa: PLC0415
+    from mpt_extension_sdk.core.utils import setup_client  # ruff:ignore[import-outside-top-level]
 
     return setup_client()
 
@@ -1202,23 +1211,6 @@ def webhook(settings):
 @pytest.fixture
 def mock_get_webhook(mocker, webhook):
     return mocker.patch("swo_aws_extension.extension.get_webhook", return_value=webhook, spec=True)
-
-
-@pytest.fixture
-def extension_settings(settings):
-    current_extension_config = copy.copy(settings.EXTENSION_CONFIG)
-    yield settings
-    settings.EXTENSION_CONFIG = current_extension_config
-
-
-@pytest.fixture
-def ffc_client_settings(extension_settings):
-    extension_settings.EXTENSION_CONFIG["FFC_OPERATIONS_API_BASE_URL"] = (
-        "https://local.local/ops/v1"
-    )
-    extension_settings.MPT_API_TOKEN = "mpt-api-token"
-
-    return extension_settings
 
 
 @pytest.fixture

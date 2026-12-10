@@ -3,10 +3,10 @@ from enum import IntEnum, StrEnum
 
 MPT_DATE_TIME_FORMAT = "%Y-%m-%dT%H:%M:00Z"
 
-ACCESS_TOKEN_NOT_FOUND_IN_RESPONSE = "Access token not found in the response"  # noqa: S105
-CCP_SECRET_NOT_FOUND_IN_KEY_VAULT = "CCP secret not found in key vault"  # noqa: S105
-FAILED_TO_GET_SECRET = "Failed to get secret"  # noqa: S105
-FAILED_TO_SAVE_SECRET_TO_KEY_VAULT = "Failed to save secret to key vault"  # noqa: S105
+ACCESS_TOKEN_NOT_FOUND_IN_RESPONSE = "Access token not found in the response"  # ruff:ignore[hardcoded-password-string]
+CCP_SECRET_NOT_FOUND_IN_KEY_VAULT = "CCP secret not found in key vault"  # ruff:ignore[hardcoded-password-string]
+FAILED_TO_GET_SECRET = "Failed to get secret"  # ruff:ignore[hardcoded-password-string]
+FAILED_TO_SAVE_SECRET_TO_KEY_VAULT = "Failed to save secret to key vault"  # ruff:ignore[hardcoded-password-string]
 
 CRM_EXTERNAL_EMAIL = "marketplace@softwareone.com"
 CRM_EXTERNAL_USERNAME = "mpt@marketplace.com"
@@ -38,6 +38,7 @@ class AgreementStatusEnum(StrEnum):
     ACTIVE = "Active"
     UPDATING = "Updating"
     PROVISIONING = "Provisioning"
+    TERMINATED = "Terminated"
 
 
 class SubscriptionStatus(StrEnum):
@@ -124,6 +125,7 @@ class FulfillmentParametersEnum(StrEnum):
     CRM_ONBOARD_TICKET_ID = "crmOnboardTicketId"
     CRM_NEW_ACCOUNT_TICKET_ID = "crmNewAccountTicketId"
     CRM_CUSTOMER_ROLE_TICKET_ID = "crmCustomerRoleTicketId"
+    CRM_ROLES_SYNC_TICKET_ID = "crmRolesSyncTicketId"
     CUSTOMER_ROLES_DEPLOYED = "customerRolesDeployed"
     BILLING_GROUP_ARN = "billingGroupArn"
     RELATIONSHIP_ID = "relationshipId"
@@ -139,9 +141,12 @@ class FulfillmentParametersEnum(StrEnum):
     FEATURE_VERSION_DEPLOYMENT_ERROR_NOTIFIED = "featureVersionDeploymentErrorNotified"
     CCO_CONTRACT_NUMBER = "ccoContractNumber"
     ERP_PROJECT_NO = "erpProjectNo"
+    TERMINATION_DATE = "terminationDate"
+    SPLIT_BILLING_POLICY = "splitBillingPolicy"
     RELATIONSHIP_END_DATE = "relationshipEndDate"
     SERVICE_DISCOUNT_TYPE = "serviceDiscountType"
     CRM_MIGRATION_TICKET_ID = "crmMigrationTicketId"
+    PLS_CHARGE_PERCENTAGE = "plsChargePercentage"
 
 
 class OrderProcessingTemplateEnum(StrEnum):
@@ -187,17 +192,10 @@ class MptOrderStatus(StrEnum):
     DELETED = "Deleted"
 
 
-class FinOpsStatusEnum(StrEnum):
-    """FinOps entitlement status enum."""
-
-    ACTIVE = "Active"
-    TERMINATED = "Terminated"
-
-
 class CustomerRolesDeployed(StrEnum):
     """Customer roles deployed status."""
 
-    YES = "yes"
+    YES = "yes"  # noqa: WPS110
     NO_DEPLOYED = "no"
 
 
@@ -221,14 +219,14 @@ class ChannelHandshakeStatusEnum(StrEnum):
 class ChannelHandshakeDeployed(StrEnum):
     """Channel Handshake deployed status."""
 
-    YES = "yes"
+    YES = "yes"  # noqa: WPS110
     NO_DEPLOYED = "no"
 
 
 class MigrationOrderEnum(StrEnum):
     """Values of the vendor-only migration ordering parameter."""
 
-    YES = "yes"
+    YES = "yes"  # noqa: WPS110
     NO_MIGRATION = "no"
 
 
@@ -269,6 +267,7 @@ COMMAND_INVALID_BILLING_DATE_FUTURE = "Invalid billing date. Future months are n
 
 BILLING_JOURNAL_SUCCESS_TITLE = "AWS Billing Journal Synchronization Success"
 BILLING_JOURNAL_ERROR_TITLE = "AWS Billing Journal Synchronization Error"
+TERMINATED_AGREEMENT_BILLING_WINDOW_MONTHS = 6
 BILLING_INVOICE_ATTACHMENT_WARNING_TITLE = "AWS Billing Invoice Attachment Warning"
 BILLING_VALIDATION_WARNING_TITLE = "Billing Validation Summary"
 COST_EXPLORER_DATE_FORMAT = "%Y-%m-%d"
@@ -291,6 +290,10 @@ class AWSRecordTypeEnum(StrEnum):
     BUNDLE_DISCOUNT = "Bundled Discount"
     OTHER = "Other"
     FLAT_RATE_SUBSCRIPTION = "FlatRateSubscription"
+    TAX = "Tax"
+    SAVING_PLAN_COVERED_USAGE = "SavingsPlanCoveredUsage"
+    SAVING_PLAN_NEGATION = "SavingsPlanNegation"
+    MARKETPLACE = "MARKETPLACE"
 
 
 class DeploymentStatusEnum(StrEnum):
@@ -318,8 +321,21 @@ DEFAULT_SCU = "DM-SCU-000000"
 ROLES_DEPLOYED_CRM_TICKET_COMMENT = "Customer roles have been deployed. Please resolve this ticket."
 
 
+class SplitBillingPolicyEnum(StrEnum):
+    """Enum for split billing policies."""
+
+    MASTER_PAYER = "MASTER_PAYER"
+    LINKED_ACCOUNT_PERCENTAGE = "LINKED_ACCOUNT_PERCENTAGE"
+
+
 class ServiceDiscountTypeEnum(StrEnum):
     """Enum for service discount calculation types."""
 
     SPP_DISCOUNT = "SPP_DISCOUNT"
     USAGE_AMOUNT = "USAGE_AMOUNT"
+
+
+class ItemSkuEnum(StrEnum):
+    """Enum for item skus."""
+
+    USAGE_SKU = "AWS Usage"
