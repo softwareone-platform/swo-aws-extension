@@ -71,7 +71,15 @@ The runtime is organised as a pipeline-driven fulfilment flow:
    are removed, or a PLES customer never deployed them, it creates the MCoE
    roles ticket in ServiceNow, stores its ID in `crmRolesSyncTicketId` and
    emails the technical contact of PLES customers. No new ticket is created
-   while the stored one is open.
+   while the stored one is open. When the roles are deployed again (stored
+   `customerRolesDeployed` is `no` and Cloud Orchestrator reports them
+   deployed), it starts the services onboarding in Cloud Orchestrator, stores
+   the execution ARN, `pending` and the start time under `onboarding` in the
+   `agreementSync` parameter, and checks the onboarding status on later daily
+   runs until it succeeds or fails. A migrated agreement without a stored
+   `crmRolesSyncTicketId` only gets `customerRolesDeployed` updated. While the
+   stored onboarding is still `pending` or `running`, no new onboarding is
+   started and only `customerRolesDeployed` is updated.
 
 ## Major components
 

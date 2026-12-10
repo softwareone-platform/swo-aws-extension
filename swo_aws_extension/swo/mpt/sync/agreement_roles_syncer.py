@@ -1,15 +1,12 @@
 from typing import override
 
-from mpt_api_client.exceptions import MPTError
 from mpt_extension_sdk.mpt_http.base import MPTClient
-from mpt_extension_sdk.mpt_http.mpt import update_agreement
 
 from swo_aws_extension.config import Config, get_config
 from swo_aws_extension.constants import (
     CRM_TICKET_RESOLVED_STATE,
     CustomerRolesDeployed,
     FulfillmentParametersEnum,
-    ParamPhasesEnum,
     SupportTypesEnum,
 )
 from swo_aws_extension.logger import get_logger
@@ -23,6 +20,10 @@ from swo_aws_extension.swo.cloud_orchestrator.client import CloudOrchestratorCli
 from swo_aws_extension.swo.cloud_orchestrator.errors import CloudOrchestratorError
 from swo_aws_extension.swo.crm_service.client import get_service_client
 from swo_aws_extension.swo.crm_service.errors import CRMError
+from swo_aws_extension.swo.mpt.sync.agreement_onboard_syncer import (
+    AgreementOnboardSyncer,
+    is_onboard_needed,
+)
 from swo_aws_extension.swo.mpt.sync.base import AgreementProcessor, AgreementType
 from swo_aws_extension.swo.mpt.sync.roles_removed_ticket import build_email_body, create_ticket
 from swo_aws_extension.swo.notifications.email import EmailNotificationManager
@@ -33,11 +34,11 @@ from swo_aws_extension.swo.notifications.templates.roles_not_deployed import (
 
 logger = get_logger(__name__)
 
+_NOTIFICATION_TITLE = "Synchronize customer roles"
+
 
 def _notify_error(agreement_id: str, message: str) -> None:
-    TeamsNotificationManager().send_exception(
-        f"{agreement_id} - Synchronize customer roles", message
-    )
+    TeamsNotificationManager().send_exception(f"{agreement_id} - {_NOTIFICATION_TITLE}", message)
 
 
 class AgreementRolesSyncer(AgreementProcessor):
@@ -46,6 +47,7 @@ class AgreementRolesSyncer(AgreementProcessor):
     def __init__(self, mpt_client: MPTClient, *, dry_run: bool):
         self.mpt_client = mpt_client
         self.dry_run = dry_run
+        self._onboard_syncer = AgreementOnboardSyncer(mpt_client, dry_run=dry_run)
 
     @override
     def _process(self, agreement: AgreementType) -> None:
@@ -76,11 +78,22 @@ class AgreementRolesSyncer(AgreementProcessor):
             return
         if create_new_ticket and not self._create_ticket(agreement, config):
             return
+        if is_onboard_needed(agreement, stored_roles_deployed, roles_deployed) and (
+            not self._onboard_syncer.start(agreement)
+        ):
+            return
 
         if stored_roles_deployed != roles_deployed:
             logger.info("Customer roles deployed changed to %s", roles_deployed)
-            self._update_parameter(
-                agreement, FulfillmentParametersEnum.CUSTOMER_ROLES_DEPLOYED, roles_deployed
+            self._update_fulfillment_parameter(
+                agreement,
+                FulfillmentParametersEnum.CUSTOMER_ROLES_DEPLOYED,
+                roles_deployed,
+                error_message=(
+                    "Failed to update agreement parameter "
+                    f"{FulfillmentParametersEnum.CUSTOMER_ROLES_DEPLOYED}"
+                ),
+                notification_title=_NOTIFICATION_TITLE,
             )
 
     def _is_new_ticket_allowed(
@@ -107,15 +120,16 @@ class AgreementRolesSyncer(AgreementProcessor):
             logger.exception(msg)
             _notify_error(agreement["id"], msg)
             return False
-        ticket_stored = self._update_parameter(
+        ticket_stored = self._update_fulfillment_parameter(
             agreement,
             FulfillmentParametersEnum.CRM_ROLES_SYNC_TICKET_ID,
             ticket_id,
-            failure_message=(
+            error_message=(
                 f"Customer roles ticket {ticket_id} was created but could not be stored. "
                 f"Store it in {FulfillmentParametersEnum.CRM_ROLES_SYNC_TICKET_ID} "
                 "before the next run"
             ),
+            notification_title=_NOTIFICATION_TITLE,
         )
         if ticket_stored and get_support_type(agreement) == SupportTypesEnum.PARTNER_LED_SUPPORT:
             self._send_email(agreement, config)
@@ -130,31 +144,3 @@ class AgreementRolesSyncer(AgreementProcessor):
             [recipient], ROLES_NOT_DEPLOYED_TEMPLATE.subject, build_email_body(agreement)
         ):
             logger.info("Customer roles email sent to the technical contact")
-
-    def _update_parameter(
-        self,
-        agreement: AgreementType,
-        external_id: str,
-        parameter_value: str,
-        *,
-        failure_message: str | None = None,
-    ) -> bool:
-        if self.dry_run:
-            logger.info("Dry run mode - skipping update of %s to %s", external_id, parameter_value)
-            return True
-        try:
-            update_agreement(
-                self.mpt_client,
-                agreement["id"],
-                parameters={
-                    ParamPhasesEnum.FULFILLMENT.value: [
-                        {"externalId": external_id, "value": parameter_value}
-                    ]
-                },
-            )
-        except MPTError:
-            msg = failure_message or f"Failed to update agreement parameter {external_id}"
-            logger.exception(msg)
-            _notify_error(agreement["id"], msg)
-            return False
-        return True

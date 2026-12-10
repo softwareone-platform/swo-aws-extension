@@ -20,6 +20,7 @@ This repository uses the standard migration workflow and standard make-based com
 - Changes to reporting, billing journal generation, or querying logic do not automatically require a new schema or data migration.
 - The `pls_charge_percentage` schema migration sets `plsChargePercentage` to `5` on every active agreement that does not have it, regardless of `EXT_PLS_CHARGE_PERCENTAGE`. In an environment where that setting is not `5`, those agreements change their PLS charge to 5% once the migration runs.
 - Deploy the validation change that hides `masterPayerID` before running the `master_payer_id_visible` schema migration. Otherwise every regular draft shows the parameter until the deploy completes.
+- Run the `roles_sync_onboard_status` schema migration before deploying the daily agreement sync that starts the services onboarding. It adds the `agreementSync` parameter. Otherwise an onboarding started by the sync cannot be stored, and only the Teams error keeps its execution ARN.
 
 ## When To Update This Document
 

@@ -208,6 +208,15 @@ def get_crm_roles_sync_ticket_id(source: dict[str, Any]) -> str | None:
     return fulfillment_param.get("value", None)
 
 
+def get_agreement_sync(source: dict[str, Any]) -> dict[str, Any]:
+    """Get the agreement sync data from the fulfillment parameter or an empty dict if not set."""
+    fulfillment_param = get_fulfillment_parameter(
+        FulfillmentParametersEnum.AGREEMENT_SYNC,
+        source,
+    )
+    return fulfillment_param.get("value") or {}
+
+
 def get_technical_contact_info(source: dict[str, Any]) -> dict:
     """Get the technical contact information from the purchase context."""
     ordering_param = get_ordering_parameter(
