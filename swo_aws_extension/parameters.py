@@ -1,5 +1,7 @@
 import copy
 import functools
+import logging
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from mpt_extension_sdk.mpt_http.utils import find_first
@@ -10,6 +12,10 @@ from swo_aws_extension.constants import (
     OrderParametersEnum,
     ParamPhasesEnum,
 )
+
+logger = logging.getLogger(__name__)
+
+MAX_PLS_CHARGE_PERCENTAGE = Decimal(100)
 
 
 def get_parameter(parameter_phase: str, param_external_id: str, source: dict[str, Any]) -> dict:
@@ -188,6 +194,15 @@ def get_crm_customer_role_ticket_id(source: dict[str, Any]) -> str | None:
     """Get the customer role ticket ID from the fulfillment parameter or None if it is not set."""
     fulfillment_param = get_fulfillment_parameter(
         FulfillmentParametersEnum.CRM_CUSTOMER_ROLE_TICKET_ID,
+        source,
+    )
+    return fulfillment_param.get("value", None)
+
+
+def get_crm_roles_sync_ticket_id(source: dict[str, Any]) -> str | None:
+    """Get the roles sync ticket ID from the fulfillment parameter or None if it is not set."""
+    fulfillment_param = get_fulfillment_parameter(
+        FulfillmentParametersEnum.CRM_ROLES_SYNC_TICKET_ID,
         source,
     )
     return fulfillment_param.get("value", None)
@@ -485,6 +500,37 @@ def get_pls_discount(source: dict[str, Any]) -> str | None:
     return fulfillment_param.get("value", None)
 
 
+def get_pls_charge_percentage(source: dict[str, Any]) -> Decimal | None:
+    """Get the PLS charge percentage of the agreement.
+
+    Returns None when the fulfillment parameter is missing, empty or not a number
+    between 0 and 100, so the caller falls back to the default percentage.
+    """
+    fulfillment_param = get_fulfillment_parameter(
+        FulfillmentParametersEnum.PLS_CHARGE_PERCENTAGE.value,
+        source,
+    )
+    raw_value = fulfillment_param.get("value")
+    if raw_value is None or not str(raw_value).strip():
+        return None
+    try:
+        percentage = Decimal(str(raw_value).strip())
+    except InvalidOperation:
+        percentage = None
+    if (
+        percentage is None
+        or not percentage.is_finite()
+        or not 0 <= percentage <= MAX_PLS_CHARGE_PERCENTAGE
+    ):
+        logger.warning(
+            "Invalid PLS charge percentage '%s' in agreement %s, using the default",
+            raw_value,
+            source.get("id"),
+        )
+        return None
+    return percentage
+
+
 def get_service_discount(source: dict[str, Any]) -> str | None:
     """Get the service discount from the fulfillment parameter or None if it is not set."""
     fulfillment_param = get_fulfillment_parameter(
@@ -583,6 +629,26 @@ def set_erp_project_no(order: dict, erp_project_no: str) -> dict[str, Any]:
     return updated_order
 
 
+def get_termination_date(source: dict[str, Any]) -> str | None:
+    """Get the termination date from the fulfillment parameter or None if it is not set."""
+    fulfillment_param = get_fulfillment_parameter(
+        FulfillmentParametersEnum.TERMINATION_DATE.value,
+        source,
+    )
+    return fulfillment_param.get("value", None)
+
+
+def set_termination_date(order: dict, termination_date: str) -> dict[str, Any]:
+    """Set the termination date on the fulfillment parameters."""
+    updated_order = copy.deepcopy(order)
+    fulfillment_param = get_fulfillment_parameter(
+        FulfillmentParametersEnum.TERMINATION_DATE.value,
+        updated_order,
+    )
+    fulfillment_param["value"] = termination_date
+    return updated_order
+
+
 def get_relationship_end_date(source: dict[str, Any]) -> str | None:
     """Get the relationship end date from the fulfillment parameter or None if it is not set."""
     fulfillment_param = get_fulfillment_parameter(
@@ -601,6 +667,15 @@ def set_relationship_end_date(order: dict, end_date: str) -> dict[str, Any]:
     )
     fulfillment_param["value"] = end_date
     return updated_order
+
+
+def get_split_billing_policy(source: dict[str, Any]) -> str | None:
+    """Get the split billing policy from the fulfillment parameter or None if it is not set."""
+    fulfillment_param = get_fulfillment_parameter(
+        FulfillmentParametersEnum.SPLIT_BILLING_POLICY.value,
+        source,
+    )
+    return fulfillment_param.get("value", None)
 
 
 def get_service_discount_type(source: dict[str, Any]) -> str | None:

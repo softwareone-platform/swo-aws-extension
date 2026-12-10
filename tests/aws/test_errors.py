@@ -114,9 +114,9 @@ def test_wrap_boto3_error_client_error(mocker):
     )
 
 
-def test_wrap_boto3_error_client_error_details(mocker):
+def test_wrap_boto3_error_client_error_with_service_details(mocker):
     func = mocker.Mock()
-    func.__name__ = "test_wrap_boto3_error_client_error_details"
+    func.__name__ = "test_wrap_boto3_error_client_error_with_service_details"
     func.side_effect = botocore_exceptions.ClientError(
         {
             "Error": {"Code": "ValidationException", "Message": "1 validation error detected."},

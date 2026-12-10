@@ -28,7 +28,6 @@ from swo_aws_extension.flows.steps.crm_tickets.onboard_services import CRMTicket
 from swo_aws_extension.flows.steps.crm_tickets.order_fail import CRMTicketOrderFail
 from swo_aws_extension.flows.steps.crm_tickets.pls import CRMTicketPLS
 from swo_aws_extension.flows.steps.crm_tickets.terminate_order import CRMTicketTerminateOrder
-from swo_aws_extension.flows.steps.finops_entitlement import TerminateFinOpsEntitlementStep
 from swo_aws_extension.flows.steps.onboard_services import OnboardServices
 from swo_aws_extension.flows.steps.set_migration_fulfillment_parameters import (
     SetMigrationFulfillmentParameters,
@@ -42,6 +41,7 @@ from swo_aws_extension.flows.steps.swo_job import SWOJobStep
 from swo_aws_extension.flows.steps.terminate import TerminateResponsibilityTransferStep
 from swo_aws_extension.flows.steps.validate_migration_order import ValidateMigrationOrder
 from swo_aws_extension.flows.steps.validate_order import ValidateOrder
+from swo_aws_extension.flows.steps.validate_termination_order import ValidateTerminationOrder
 from swo_aws_extension.flows.steps.wait_terminate_responsibility_transfer import (
     WaitTerminateResponsibilityTransferStep,
 )
@@ -130,8 +130,6 @@ purchase_existing_aws_environment = Pipeline(
 # row into the ccoContractNumber parameter here; no contract card or ERP job runs.
 # Once the channel handshake is accepted, the migration CRM ticket is created before the
 # master payer subscription is created and the order completes with the migration template.
-# The FinOps entitlement is created afterwards by the FinOps synchronization job, as in the
-# regular flows.
 purchase_migration = Pipeline(
     SetupContext(config),
     ValidateOrder(),
@@ -151,9 +149,9 @@ purchase_migration = Pipeline(
 
 terminate = Pipeline(
     SetupContext(config),
+    ValidateTerminationOrder(),
     TerminateResponsibilityTransferStep(config),
     CRMTicketTerminateOrder(config),
     WaitTerminateResponsibilityTransferStep(config),
-    TerminateFinOpsEntitlementStep(config),
     CompleteTerminationOrder(config),
 )

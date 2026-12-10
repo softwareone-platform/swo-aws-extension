@@ -67,7 +67,7 @@ class IneligibleForBillingTransferError(AWSError):
         super().__init__(message)
 
 
-def wrap_http_error(func: Callable[FuncParams, RetType]) -> Callable[FuncParams, RetType]:  # noqa: UP047
+def wrap_http_error(func: Callable[FuncParams, RetType]) -> Callable[FuncParams, RetType]:  # ruff:ignore[non-pep695-generic-function]
     """Wraps http error to internal."""
 
     @wraps(func)
@@ -109,7 +109,7 @@ def format_client_error(error: boto_exceptions.ClientError) -> str:
     return message
 
 
-def wrap_boto3_error(func: Callable[FuncParams, RetType]) -> Callable[FuncParams, RetType]:  # noqa: UP047
+def wrap_boto3_error(func: Callable[FuncParams, RetType]) -> Callable[FuncParams, RetType]:  # ruff:ignore[non-pep695-generic-function]
     """Wraps boto3 error to internal extension errors."""
 
     @wraps(func)

@@ -115,8 +115,6 @@ env:
   extMinimumMpaThreshold:
     name: EXT_MINIMUM_MPA_THRESHOLD
     defaultValue: "1"
-  extFfcOperationsApiBaseUrl:
-    name: EXT_FFC_OPERATIONS_API_BASE_URL
   extManagementRole:
     name: EXT_MANAGEMENT_ROLE
   extBillingRole:
@@ -215,11 +213,6 @@ cronjobs:
     image: swo-extension-aws
     command: ["swoext"]
     args: ["django", "generate_billing_journals"]
-  sync-finops:
-    schedule: "0 0 * * *"
-    image: swo-extension-aws
-    command: ["swoext"]
-    args: ["django", "synchronize_finops_accounts"]
   sync-migration:
     schedule: "*/15 * * * *"
     image: swo-extension-aws
