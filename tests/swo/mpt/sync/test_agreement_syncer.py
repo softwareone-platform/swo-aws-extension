@@ -2,7 +2,7 @@ import datetime as dt
 
 import pytest
 from freezegun import freeze_time
-from mpt_api_client.exceptions import MPTError
+from mpt_extension_sdk.mpt_http.wrap_http_error import MPTError
 
 from swo_aws_extension.constants import ResponsibilityTransferStatus
 from swo_aws_extension.swo.crm_service.errors import CRMError
@@ -48,6 +48,35 @@ def test_agreement_syncer_runs_roles_sync(
 
     mock_agreement_roles_syncer.assert_called_once_with(mpt_client, dry_run=False)
     mock_agreement_roles_syncer.return_value.process.assert_called_once_with(agreement)
+
+
+def test_syncer_checks_onboard_before_roles(
+    agreement,
+    mock_get_available_transfer_for_account,
+    mock_sync_responsibility_transfer_id_method,
+    mock_awsclient,
+    mock_get_linked_accounts_with_usage,
+    mock_agreement_onboard_syncer,
+    mock_agreement_roles_syncer,
+    responsibility_transfer_factory,
+    mpt_client,
+    syncer,
+):
+    call_order = []
+    expected_order = ["onboard", "roles"]
+    mock_get_available_transfer_for_account.return_value = responsibility_transfer_factory()
+    mock_agreement_onboard_syncer.return_value.process.side_effect = lambda _: call_order.append(
+        "onboard"
+    )
+    mock_agreement_roles_syncer.return_value.process.side_effect = lambda _: call_order.append(
+        "roles"
+    )
+
+    syncer.process(agreement)  # act
+
+    mock_agreement_onboard_syncer.assert_called_once_with(mpt_client, dry_run=False)
+    mock_agreement_onboard_syncer.return_value.process.assert_called_once_with(agreement)
+    assert call_order == expected_order
 
 
 @pytest.mark.parametrize(
@@ -196,6 +225,8 @@ def test_agreement_syncer_notify_transfer_end_dry_run(
     mock_get_crm_terminate_order_ticket_id,
     mock_crm_service_client,
     mock_update_agreement,
+    mock_agreement_onboard_syncer,
+    mpt_client,
     syncer_dry_run,
 ):
     mock_get_available_transfer_for_account.return_value = {
@@ -209,6 +240,7 @@ def test_agreement_syncer_notify_transfer_end_dry_run(
 
     mock_crm_service_client.create_service_request.assert_not_called()
     mock_update_agreement.assert_not_called()
+    mock_agreement_onboard_syncer.assert_called_once_with(mpt_client, dry_run=True)
 
 
 @freeze_time("2026-08-06")
