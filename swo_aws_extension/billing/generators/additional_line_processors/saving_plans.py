@@ -32,6 +32,7 @@ class SavingPlansDistributionProcessor(AdditionalLineProcessor):
 
     Only runs when split billing is enabled (splitBillingPolicy=LINKED_ACCOUNT_PERCENTAGE).
     Under MASTER_PAYER, SAVING_PLAN_RECURRING_FEE is handled by the normal line processor.
+    A fee without covered usage in the period is billed in full to the master payer account.
 
     AWS reports three Saving Plans record types:
       - SavingsPlanRecurringFee  (org level)  — the actual cost to distribute
@@ -47,7 +48,10 @@ class SavingPlansDistributionProcessor(AdditionalLineProcessor):
         journal_details: JournalDetails,
         organization_invoice: OrganizationInvoice,
     ) -> list[JournalLine]:
-        """Return one journal line per linked account with non-zero covered SP usage."""
+        """Return one journal line per linked account with non-zero covered SP usage.
+
+        Without covered usage to split by, the whole fee goes to the master payer account.
+        """
         if not journal_details.split_billing_enabled:
             return []
 
@@ -57,14 +61,21 @@ class SavingPlansDistributionProcessor(AdditionalLineProcessor):
             return []
 
         covered_by_account = self._collect_covered_usage(usage_result)
-        if not covered_by_account:
-            logger.info("No Saving Plans covered usage found; skipping SP distribution.")
-            return []
-
         total_covered = sum(covered_by_account.values(), DEC_ZERO)
-        return self._build_distribution_lines(
+        lines = self._build_distribution_lines(
             covered_by_account, total_covered, fee_data, journal_details
         )
+        if lines:
+            return lines
+
+        # The usage pass skips the fee under split billing, so it has to be billed here.
+        logger.info(
+            "No Saving Plans covered usage to split by; billing the %s SP fee to the "
+            "master payer account %s.",
+            fee_data.total,
+            journal_details.mpa_id,
+        )
+        return [self._build_line(journal_details.mpa_id, fee_data.total, fee_data, journal_details)]
 
     def _collect_recurring_fee(
         self,

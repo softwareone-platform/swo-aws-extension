@@ -127,15 +127,46 @@ def test_returns_empty_when_no_recurring_fee(journal_details, organization_invoi
     assert result == []
 
 
-def test_returns_empty_when_no_covered_usage(journal_details, organization_invoice):
+@pytest.mark.parametrize(
+    "linked_account_metrics",
+    [
+        [],
+        [_make_metric(AWSRecordTypeEnum.USAGE, "500", "Amazon EC2")],
+        [_make_metric(AWSRecordTypeEnum.SAVING_PLAN_COVERED_USAGE, "0")],
+    ],
+)
+def test_bills_fee_to_master_payer_when_no_covered_usage(
+    linked_account_metrics, journal_details, organization_invoice
+):
     usage_result = _make_usage_result({
-        "MPA-001": [_make_metric(AWSRecordTypeEnum.SAVING_PLAN_RECURRING_FEE, "1000")],
+        "ACC-OWNER": [_make_metric(AWSRecordTypeEnum.SAVING_PLAN_RECURRING_FEE, "1000")],
+        "ACC-A": linked_account_metrics,
     })
     processor = SavingPlansDistributionProcessor()
 
     result = processor.process({}, usage_result, journal_details, organization_invoice)
 
-    assert result == []
+    assert len(result) == 1
+    assert result[0].price.pp_x1 == Decimal(1000)
+    assert result[0].search.source.criteria_value == "MPA-001"
+    assert result[0].description.value1 == "AWS Savings Plans"
+    assert result[0].external_ids.invoice == "INV-001"
+
+
+def test_bills_fee_to_master_payer_when_every_share_rounds_to_zero(
+    journal_details, organization_invoice
+):
+    usage_result = _make_usage_result({
+        "MPA-001": [_make_metric(AWSRecordTypeEnum.SAVING_PLAN_RECURRING_FEE, "0.0000001")],
+        "ACC-A": [_make_metric(AWSRecordTypeEnum.SAVING_PLAN_COVERED_USAGE, "1")],
+        "ACC-B": [_make_metric(AWSRecordTypeEnum.SAVING_PLAN_COVERED_USAGE, "1")],
+    })
+    processor = SavingPlansDistributionProcessor()
+
+    result = processor.process({}, usage_result, journal_details, organization_invoice)
+
+    assert [line.search.source.criteria_value for line in result] == ["MPA-001"]
+    assert result[0].price.pp_x1 == Decimal("0.0000001")
 
 
 def test_sums_multiple_recurring_fee_metrics(journal_details, organization_invoice):
