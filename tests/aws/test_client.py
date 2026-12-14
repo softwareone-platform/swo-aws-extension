@@ -24,17 +24,17 @@ OTHER_CONSTRAINT_REASON = "RESPONSIBILITY_TRANSFER_MAX_TRANSFERS_QUOTA_VIOLATION
 
 # InvalidInputException is the name given by AWS boto3 to the error we are testing:
 # see more: https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/organizations/client/terminate_responsibility_transfer.html#
-class InvalidInputException(ClientError):  # ruff:ignore[error-suffix-on-exception-name]
+class InvalidInputException(ClientError):  # ruff:ignore[exception-class-without-error-suffix]
     """Dummy exception for testing purposes."""
 
 
-class ResourceNotFoundException(ClientError):  # ruff:ignore[error-suffix-on-exception-name]
+class ResourceNotFoundException(ClientError):  # ruff:ignore[exception-class-without-error-suffix]
     """Dummy exception for testing purposes."""
 
 
 # ConstraintViolationException is the name given by AWS boto3 to the error we are testing:
 # see more: https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/organizations/client/invite_organization_to_transfer_responsibility.html
-class ConstraintViolationException(ClientError):  # ruff:ignore[error-suffix-on-exception-name]
+class ConstraintViolationException(ClientError):  # ruff:ignore[exception-class-without-error-suffix]
     """Dummy exception for testing purposes."""
 
 

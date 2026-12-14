@@ -49,7 +49,7 @@ OTHER_CONSTRAINT_QUERYING_LOG = (
 # ConstraintViolationException is the name boto3 gives to the modeled error raised by
 # InviteOrganizationToTransferResponsibility when the organization cannot transfer billing:
 # https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/organizations/client/invite_organization_to_transfer_responsibility.html
-class ConstraintViolationException(ClientError):  # ruff:ignore[error-suffix-on-exception-name]
+class ConstraintViolationException(ClientError):  # ruff:ignore[exception-class-without-error-suffix]
     """Dummy exception for testing purposes."""
 
 
