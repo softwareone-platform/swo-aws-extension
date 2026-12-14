@@ -14,7 +14,7 @@ def test_email_notification_manager_init(mocker, config):
     mock_boto3_client.assert_called_once_with(
         "ses",
         aws_access_key_id="access_key",
-        aws_secret_access_key="secret_key",  # ruff:ignore[hardcoded-password-func-arg]
+        aws_secret_access_key="secret_key",  # ruff:ignore[hardcoded-password-argument]
         region_name="us-east-1",
     )
     assert manager.sender == "sender@example.com"

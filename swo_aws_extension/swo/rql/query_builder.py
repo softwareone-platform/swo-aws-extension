@@ -60,7 +60,7 @@ def rql_encode(op: str, value: str | list) -> str:
     raise TypeError(f"the `{op}` operator doesn't support the {type(value)} type.")
 
 
-def _encode_scalar(value: str | bool | int | float | Decimal | dt.date | dt.datetime) -> str:  # ruff:ignore[boolean-type-hint-positional-argument]
+def _encode_scalar(value: str | bool | int | float | Decimal | dt.date | dt.datetime) -> str:  # ruff:ignore[boolean-annotated-positional-parameter]
     if isinstance(value, str):
         return value
     if isinstance(value, bool):
